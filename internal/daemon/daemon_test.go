@@ -41,17 +41,40 @@ func fakes(t *testing.T, os_ string) (log, dir string) {
 	bin := filepath.Join(dir, "bin")
 	log = filepath.Join(dir, "calls")
 	for _, name := range []string{"systemctl", "launchctl", "loginctl"} {
-		testenv.Program(t, filepath.Join(bin, name), `#!/bin/sh
-d='`+dir+`'
-echo "`+name+` $*" >> "$d/calls"
-for f in "$d/`+name+`.$1" "$d/`+name+`.$2"; do
+		script := `#!/bin/sh
+d='` + dir + `'
+echo "` + name + ` $*" >> "$d/calls"
+`
+		if name == "launchctl" {
+			script += `if [ "$1" = "print" ] && [ -f "$d/launchctl.unloaded" ]; then
+	echo "Could not find service"
+	exit 113
+fi
+`
+		}
+		script += `for f in "$d/` + name + `.$1" "$d/` + name + `.$2"; do
 	if [ -f "$f.fail" ]; then /bin/cat "$f.fail"; exit 1; fi
-	if [ -f "$f.out" ]; then /bin/cat "$f.out"; exit 0; fi
+	if [ -f "$f.out" ]; then
+		/bin/cat "$f.out"
+`
+		if name == "launchctl" {
+			script += `		[ "$1" = "bootout" ] && : > "$d/launchctl.unloaded"
+		[ "$1" = "bootstrap" ] && /bin/rm -f "$d/launchctl.unloaded"
+`
+		}
+		script += `		exit 0
+	fi
 done
-if [ -f "$d/`+name+`.fail" ]; then /bin/cat "$d/`+name+`.fail"; exit 1; fi
-[ -f "$d/`+name+`.out" ] && /bin/cat "$d/`+name+`.out"
-exit 0
-`)
+if [ -f "$d/` + name + `.fail" ]; then /bin/cat "$d/` + name + `.fail"; exit 1; fi
+[ -f "$d/` + name + `.out" ] && /bin/cat "$d/` + name + `.out"
+`
+		if name == "launchctl" {
+			script += `[ "$1" = "bootout" ] && : > "$d/launchctl.unloaded"
+[ "$1" = "bootstrap" ] && /bin/rm -f "$d/launchctl.unloaded"
+`
+		}
+		script += "exit 0\n"
+		testenv.Program(t, filepath.Join(bin, name), script)
 	}
 	t.Setenv("PATH", bin)
 	return log, dir
@@ -284,8 +307,9 @@ func TestLaunchdInstall(t *testing.T) {
 		t.Errorf("install ran\n%s\nwant\n%s", got, want)
 	}
 
-	// loaded: install again takes it out first; restart takes it out and
-	// loads it again (the fake still says loaded, so start kickstarts)
+	// loaded: install again takes it out and waits until it leaves launchd
+	// before bootstrapping the new plist; restart does the same instead of
+	// kickstarting the exiting job (#9233)
 	os.Remove(filepath.Join(dir, "launchctl.print.fail"))
 	write(t, filepath.Join(dir, "launchctl.print.out"), "gui/501/com.yetone.magpie.serve = {\n\tactive count = 1\n\tstate = running\n\tprogram = /opt/magpie\n\tpid = 777\n\tlast exit code = (never exited)\n\tendpoints = {\n\t\tstate = active\n\t}\n}\n")
 	os.Remove(log)
@@ -297,7 +321,16 @@ func TestLaunchdInstall(t *testing.T) {
 	}
 	got = strings.Join(calls(t, log), "\n")
 	svc := "gui/" + uid + "/com.yetone.magpie.serve"
-	want = "launchctl print " + svc + "\nlaunchctl bootout " + svc + "\nlaunchctl bootstrap gui/" + uid + " " + file + "\nlaunchctl print " + svc + "\nlaunchctl bootout " + svc + "\nlaunchctl print " + svc + "\nlaunchctl kickstart " + svc
+	want = strings.Join([]string{
+		"launchctl print " + svc,
+		"launchctl bootout " + svc,
+		"launchctl print " + svc,
+		"launchctl bootstrap gui/" + uid + " " + file,
+		"launchctl print " + svc,
+		"launchctl bootout " + svc,
+		"launchctl print " + svc,
+		"launchctl bootstrap gui/" + uid + " " + file,
+	}, "\n")
 	if got != want {
 		t.Errorf("reinstall and restart ran\n%s\nwant\n%s", got, want)
 	}
@@ -316,7 +349,7 @@ func TestLaunchdInstall(t *testing.T) {
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Errorf("the plist is still there: %v", err)
 	}
-	if got := strings.Join(calls(t, log), "\n"); got != "launchctl print "+svc+"\nlaunchctl bootout "+svc {
+	if got := strings.Join(calls(t, log), "\n"); got != "launchctl print "+svc+"\nlaunchctl bootout "+svc+"\nlaunchctl print "+svc {
 		t.Errorf("uninstall ran\n%s", got)
 	}
 }
@@ -649,11 +682,15 @@ func TestLaunchdOldAgentMended(t *testing.T) {
 	mended("Restart")
 	uid := strconv.Itoa(os.Getuid())
 	svc := "gui/" + uid + "/com.yetone.magpie.serve"
-	// the fake still says loaded after the bootout, so start kickstarts
-	// what bootstrap would load: what matters is the bootout first
 	got := strings.Join(calls(t, log), "\n")
-	if !strings.HasPrefix(got, "launchctl print "+svc+"\nlaunchctl bootout "+svc+"\n") {
-		t.Errorf("restart of an old agent ran\n%s\nwant a bootout first", got)
+	want := strings.Join([]string{
+		"launchctl print " + svc,
+		"launchctl bootout " + svc,
+		"launchctl print " + svc,
+		"launchctl bootstrap gui/" + uid + " " + file,
+	}, "\n")
+	if got != want {
+		t.Errorf("restart of an old agent ran\n%s\nwant\n%s", got, want)
 	}
 
 	// on Linux there is no launch agent to mend
