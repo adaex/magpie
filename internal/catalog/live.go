@@ -420,6 +420,9 @@ func Unique(ms []Model) []Model {
 		if k.Local == "" {
 			k.Local = m.Local
 		}
+		if k.Icon == "" {
+			k.Icon = m.Icon
+		}
 		if !k.CardsTold {
 			k.Cards, k.CardsTold = m.Cards, m.CardsTold
 		}
@@ -1243,6 +1246,7 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 		m.Free = m.Free || goFree(r.Go)
 		m.Via = slices.Clip(r.Via)
 		m.Local = localLogo(r.Local)
+		m.Icon = groupLogo(r.Icon)
 		m.PickedOnly = r.PickedOnly && (drawer || films)
 		if r.Cards != nil {
 			m.Cards, m.CardsTold = cardPaths(r.Cards), true
@@ -1354,8 +1358,11 @@ type liveModel struct {
 	// the logo of the server on one of that magpie's user's computers
 	// that runs the model there (Model.Local); any, as an odd value
 	// mustn't lose the whole list
-	Local any    `json:"magpie_local"`
-	Kind  string `json:"kind"`
+	Local any `json:"magpie_local"`
+	// a routing group's built-in logo name from another magpie (Model.Icon);
+	// any, as an odd value mustn't lose the whole list
+	Icon any    `json:"magpie_icon"`
+	Kind string `json:"kind"`
 	// how another magpie searches the web for the model: "native" or
 	// "magpie" (Model.WebSearch)
 	WebSearch string `json:"web_search"`
@@ -1436,6 +1443,20 @@ func localLogo(v any) string {
 	}
 	if len(s) > 48 || strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
 		return "generic"
+	}
+	return s
+}
+
+// groupLogo is a remote magpie's magpie_icon as kept: a built-in icon name
+// ([a-z0-9-], starting with [a-z0-9], at most 48 chars). Any odd or "file:"
+// value returns "" so the UI falls back cleanly to its default fan glyph.
+func groupLogo(v any) string {
+	s, _ := v.(string)
+	if s = strings.TrimSpace(s); s == "" || len(s) > 48 {
+		return ""
+	}
+	if s[0] == '-' || strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+		return ""
 	}
 	return s
 }

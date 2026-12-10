@@ -272,6 +272,7 @@ type GroupRef struct {
 	// for a group magpie found, which the Routing page names it by
 	Ref      string   `json:"ref,omitempty"`
 	Name     string   `json:"name"`
+	Icon     string   `json:"icon,omitempty"`
 	Routing  string   `json:"routing"`
 	Affinity string   `json:"affinity"`
 	Auto     bool     `json:"auto,omitempty"`
@@ -294,6 +295,7 @@ type SubGroup struct {
 	ID      string `json:"id"`
 	Ref     string `json:"ref,omitempty"` // as GroupRef's
 	Name    string `json:"name"`
+	Icon    string `json:"icon,omitempty"`
 	Routing string `json:"routing"`
 	In      string `json:"in"`              // the group it is in
 	Rules   int    `json:"rules,omitempty"` // how many rules it has
@@ -308,7 +310,7 @@ type NestedRule struct {
 
 // groupRef is the trace's g, with its models ms.
 func groupRef(g provider.Group, ms []provider.Member) *GroupRef {
-	ref := &GroupRef{ID: g.ID, Ref: g.Ref(), Name: g.Name, Routing: g.Routing, Affinity: g.Affinity, Auto: g.Auto, Sink: sinks(g.Sinks(), g.Routing)}
+	ref := &GroupRef{ID: g.ID, Ref: g.Ref(), Name: g.Name, Icon: provider.GroupIcon(g), Routing: g.Routing, Affinity: g.Affinity, Auto: g.Auto, Sink: sinks(g.Sinks(), g.Routing)}
 	// Shared places keep groups with no model unique to them in the trace
 	places := slices.Clone(ms)
 	for _, m := range ms {
@@ -326,7 +328,7 @@ func groupRef(g provider.Group, ms []provider.Member) *GroupRef {
 		for _, v := range m.Via {
 			if !seen[v.ID] {
 				seen[v.ID] = true
-				ref.Subs = append(ref.Subs, SubGroup{ID: v.ID, Ref: v.Ref(), Name: v.Name, Routing: v.Routing, In: in, Rules: len(v.Rules)})
+				ref.Subs = append(ref.Subs, SubGroup{ID: v.ID, Ref: v.Ref(), Name: v.Name, Icon: provider.GroupIcon(v), Routing: v.Routing, In: in, Rules: len(v.Rules)})
 			}
 			in = v.ID
 		}

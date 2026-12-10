@@ -110,6 +110,10 @@ type Model struct {
 	// Its models are drawn as a group of their own, as the user's own
 	// Ollama's are (maohy915 on X: 远程magpie中Ollama的还没有单独列出).
 	Local string `json:",omitempty"`
+	// Icon, on a routing group of another magpie's list, is its built-in logo
+	// name (magpie_icon): "" when the remote group has none, uses a local
+	// uploaded picture, or comes from a magpie before the field.
+	Icon string `json:",omitempty"`
 	// Via, on a model of another magpie's list, is the magpies it passes
 	// through to its vendor, that one last (magpie_via.go)
 	Via []string `json:",omitempty"`

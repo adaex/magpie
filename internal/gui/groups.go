@@ -157,6 +157,13 @@ type groupJSON struct {
 	// a group magpie found, group/<listed> for one the user listed by a
 	// name of their own (ListedAs), group/<id> for any other
 	Ref string `json:"ref"`
+	// AutoIcon is the maker logo resolved automatically from the group's
+	// members' models (provider.AutoGroupIcon), "" when they span makers or
+	// include an unrecognised model.
+	AutoIcon string `json:"autoIcon,omitempty"`
+	// ResolvedIcon is the effective logo to draw for the group: Group.Icon
+	// when set, else AutoIcon, else "" (fall back to stacked provider icons).
+	ResolvedIcon string `json:"resolvedIcon,omitempty"`
 	// ClassifierFailed: its classifier couldn't say the last time this
 	// group asked it, and why (gateway.GroupClassifierFailure), which its
 	// card says (#1929): otherwise only each request's details did
@@ -583,8 +590,14 @@ func groupsState() groupsJSON {
 	// (#1762)
 	find := provider.GroupFinder()
 	refind := provider.FoundChanged()
+	autoIcons := make(map[string]string, len(all))
+	resolvedIcons := make(map[string]string, len(all))
 	for _, g := range all {
-		gj := groupJSON{Group: g, Info: []memberJSON{}, Holds: []string{}, Offers: []string{}, Shared: []string{}, Patterns: []provider.PatternHit{}, Refind: refind[g.ID]}
+		autoIcons[g.ID] = provider.AutoGroupIcon(g, all)
+		resolvedIcons[g.ID] = provider.ResolveGroupIcon(g, all)
+	}
+	for _, g := range all {
+		gj := groupJSON{Group: g, Info: []memberJSON{}, Holds: []string{}, Offers: []string{}, Shared: []string{}, Patterns: []provider.PatternHit{}, Refind: refind[g.ID], AutoIcon: autoIcons[g.ID], ResolvedIcon: resolvedIcons[g.ID]}
 		if gj.Members == nil {
 			// a group of patterns that match nothing now — a plugin's
 			// models not listed — has none, said as [] rather than null,
@@ -633,7 +646,7 @@ func groupsState() groupsJSON {
 				for _, e := range served {
 					if e.Group == gid {
 						_, ms, _ := find(id)
-						m.Ready, m.Name, m.Icon, m.On = true, e.Name, e.Provider.Icon, len(ms)
+						m.Ready, m.Name, m.Icon, m.On = true, e.Name, cmp.Or(resolvedIcons[gid], e.Provider.Icon), len(ms)
 						m.Context, m.Images, m.ImagesUnknown = e.Context, seesImages(e), imagesUnknown(e)
 						// the levels it offers agents: those every model in
 						// it has, not one of them its own
@@ -765,8 +778,11 @@ func groupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/groups/{action}", func(rw http.ResponseWriter, r *http.Request) {
 		var body struct {
 			provider.Group
-			From string `json:"from"` // the id the group had: another is a rename
-			On   bool   `json:"on"`   // found: magpie finds groups on its own; ofone: of one provider too
+			// Icon shadows provider.Group.Icon so omitting "icon" on save
+			// keeps an existing group's icon, while an explicit "" clears it.
+			Icon *string `json:"icon"`
+			From string  `json:"from"` // the id the group had: another is a rename
+			On   bool    `json:"on"`   // found: magpie finds groups on its own; ofone: of one provider too
 			// skip: the providers kept out of found groups
 			// (provider.SetAutoGroupSkip)
 			Skip []string `json:"skip"`
@@ -825,6 +841,15 @@ func groupRoutes(mux *http.ServeMux) {
 			// its model from one provider, as turning found groups off does
 			moved, err = agent.Reseat(func() error { return provider.SetAutoGroupSkip(body.Skip) })
 		case "save":
+			if body.Icon != nil {
+				in.Icon = *body.Icon
+			} else if keepID := strings.ToLower(strings.TrimSpace(cmp.Or(body.From, in.ID))); keepID != "" {
+				if gs, gerr := provider.StoredGroups(); gerr == nil {
+					if i := slices.IndexFunc(gs, func(g provider.Group) bool { return g.ID == keepID }); i >= 0 {
+						in.Icon = gs[i].Icon
+					}
+				}
+			}
 			to := strings.ToLower(strings.TrimSpace(in.ID))
 			// the agents on it follow a change to the id it is listed by
 			// (agent.SaveGroup), as they do a new id

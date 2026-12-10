@@ -68,16 +68,17 @@ func sharedGroup(id string) (SharedGroup, error) {
 	g.Members, g.Match = ownMembers(g)
 	g.Matched = nil
 	g.Auto, g.Hidden, g.Disabled = false, false, false
-	g.Accounts = nil          // this magpie's accounts: another has its own
-	withoutMemberAccounts(&g) // a member's own account too
-	g.Keys = nil              // this magpie's gateway keys, the same
-	g.Redact = ""             // and whether it masks: the receiver's call
-	g.ClassifyImage = false   // and whether its images go to the classifier, the same
-	g.Template = ""           // the picks as they are: made of this magpie's models
-	g.Seen = nil              // what this magpie found: another finds its own
-	g.Former = nil            // the ids it had here: another magpie's requests never asked them
-	g.ListedAs = ""           // the name this magpie's agents are given for it
-	g.RoutedAt = time.Time{}  // when the user here last changed its routing
+	g.Accounts = nil                  // this magpie's accounts: another has its own
+	withoutMemberAccounts(&g)         // a member's own account too
+	g.Keys = nil                      // this magpie's gateway keys, the same
+	g.Icon = BuiltinGroupIcon(g.Icon) // keep a built-in logo; drop a local uploaded picture
+	g.Redact = ""                     // and whether it masks: the receiver's call
+	g.ClassifyImage = false           // and whether its images go to the classifier, the same
+	g.Template = ""                   // the picks as they are: made of this magpie's models
+	g.Seen = nil                      // what this magpie found: another finds its own
+	g.Former = nil                    // the ids it had here: another magpie's requests never asked them
+	g.ListedAs = ""                   // the name this magpie's agents are given for it
+	g.RoutedAt = time.Time{}          // when the user here last changed its routing
 	g.Rules = slices.DeleteFunc(g.Rules, Rule.ByFolder)
 	return SharedGroup{Magpie: ShareMark, Version: ShareVersion, Group: g}, nil
 }
@@ -637,6 +638,7 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 	if g.Classifier == "" {
 		g.Effort = "" // nothing to rate a turn with
 	}
+	g.Icon = BuiltinGroupIcon(g.Icon)
 	name := strings.TrimSpace(g.Name)
 	if name == "" {
 		name = "Shared group"
@@ -649,6 +651,9 @@ func planShared(s SharedGroup, use map[string]string, over bool) (Group, Importe
 		g.ID = old.ID
 		g.Accounts = old.Accounts
 		g.Keys = slices.Clone(old.Keys)
+		if g.Icon == "" {
+			g.Icon = old.Icon
+		}
 		g.Redact = old.Redact
 		g.ClassifyImage = old.ClassifyImage
 		for _, r := range old.Rules {

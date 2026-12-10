@@ -342,6 +342,11 @@ func pruneIcons(f file) {
 			used[name] = true
 		}
 	}
+	for _, g := range f.Groups {
+		if name, ok := strings.CutPrefix(g.Icon, iconPrefix); ok {
+			used[name] = true
+		}
+	}
 	for _, name := range keptPluginIcons() {
 		used[name] = true
 	}

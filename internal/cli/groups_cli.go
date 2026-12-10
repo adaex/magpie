@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ const groupUsage = `usage:
                                           a name in use replaces that group
   magpie group set <id> k=v…              change one: name, note (your own word on it, shown under its name:
                                           note='for the work key'; empty clears it),
+                                          icon (built-in icon name or image path; empty resolves from models),
                                           models (the whole list, in order, patterns too),
                                           models+=<m>[,m2…] (append), models-=<m>[,m2…] (drop), routing, stays,
                                           context (how long a request agents are told it takes: 272k; smallest
@@ -579,6 +581,18 @@ func applyGroupPairs(g *provider.Group, pairs []string, resolve func(string) (st
 			g.Family = strings.TrimSpace(v)
 		case "note", "description", "desc", "remark":
 			g.Note = provider.CleanNote(v)
+		case "icon":
+			// a picture on disk is kept by magpie; anything else is one of the
+			// built-in icons' names, or empty to resolve automatically
+			if v != "" {
+				if st, serr := os.Stat(v); serr == nil && !st.IsDir() {
+					v, err = provider.StoreIconFile(v)
+					if err != nil {
+						return err
+					}
+				}
+			}
+			g.Icon = v
 		case "listed":
 			// no: the models in it leave the lists agents see (#1783)
 			switch strings.ToLower(strings.TrimSpace(v)) {
@@ -710,7 +724,7 @@ func applyGroupPairs(g *provider.Group, pairs []string, resolve func(string) (st
 				g.Review, err = pickMember(g.Members, v)
 			}
 		default:
-			return fmt.Errorf("unknown field %q (fields: name, note, models, models+, models-, routing, pick, review, stays, context, levels, family, effort, classifier, intent-sure, classify-prompt, classify-image, fast, ultra, speed, standard, weight, listed; magpie group help)", k)
+			return fmt.Errorf("unknown field %q (fields: name, note, icon, models, models+, models-, routing, pick, review, stays, context, levels, family, effort, classifier, intent-sure, classify-prompt, classify-image, fast, ultra, speed, standard, weight, listed; magpie group help)", k)
 		}
 		if err != nil {
 			return err
@@ -1405,6 +1419,9 @@ func showGroup(g provider.Group) error {
 	fmt.Println(" ", head)
 	if g.Note != "" {
 		kv("note", g.Note)
+	}
+	if g.Icon != "" {
+		kv("icon", g.Icon)
 	}
 	if g.Routing == provider.Manual {
 		kv("routing", "manual"+muted.Render("  every request to "+g.Picked()+"; magpie group pick "+g.ID+" <model> picks another"))

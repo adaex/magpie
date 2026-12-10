@@ -212,7 +212,12 @@ type Group struct {
 	// which key it is for, why it is ordered so): one line, shown under
 	// its name on the Routing page and by magpie group, never sent to an
 	// agent or a vendor. Empty shows nothing (CleanNote).
-	Note    string   `json:"note,omitempty"`
+	Note string `json:"note,omitempty"`
+	// Icon is the group's own logo: a built-in icon name ("gemini-color",
+	// "doubao-color") or a picture kept by magpie ("file:<hash>.<ext>").
+	// Empty resolves automatically from its members' models when they all
+	// share one maker, else falls back to its providers' logos.
+	Icon    string   `json:"icon,omitempty"`
 	Members []string `json:"members"` // "provider/model[:effort]" or "group/<id>", in order (see MemberEffort)
 	// Former are the ids it had before a rename (RenameGroup), newest
 	// last: a request still asking group/<old> is routed to it, until a
@@ -2304,6 +2309,10 @@ func buildGroupEntries(entries []Entry) []Entry {
 				e.Context, e.WindowSet = smallest, typed
 			}
 		}
+		if ic := ResolveGroupIcon(g, all); ic != "" {
+			e.Icons = []string{ic}
+			e.GroupIcon = BuiltinGroupIcon(ic)
+		}
 		e.Family = g.Family
 		out = append(out, e)
 	}
@@ -2543,6 +2552,9 @@ func cleanGroup(g Group, f file, whole bool) (Group, error) {
 	members, match := ownMembers(g)
 	g.Members, g.Matched = cleanList(members), nil
 	var err error
+	if g.Icon, err = CleanGroupIcon(g.Icon); err != nil {
+		return Group{}, err
+	}
 	if g.Match, err = CleanPatterns(match); err != nil {
 		return Group{}, err
 	}

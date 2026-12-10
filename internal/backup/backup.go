@@ -317,6 +317,20 @@ func Collect(keys bool, app string) (Bundle, error) {
 			}
 		}
 	}
+	for _, g := range b.Groups {
+		if name, ok := strings.CutPrefix(g.Icon, "file:"); ok {
+			if _, have := b.Icons[name]; !have {
+				if f := provider.IconFile(name); f != "" {
+					if data, err := os.ReadFile(f); err == nil {
+						if b.Icons == nil {
+							b.Icons = map[string][]byte{}
+						}
+						b.Icons[name] = data
+					}
+				}
+			}
+		}
+	}
 	// one that can't be read stops it too, as providers.json does
 	plugins, err := provider.Carried(keys)
 	if err != nil {

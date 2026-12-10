@@ -1041,6 +1041,18 @@ func (e Entry) LocalServer() string {
 	return cmp.Or(p.Icon, "generic")
 }
 
+// GroupLogo is the built-in icon of a routing group (this magpie's own, or one
+// from a Remote magpie, through a chain of magpies too): "" when it has none,
+// falls back to its providers' logos, or uses a local uploaded picture
+// ("file:"), which lives on that computer alone. This magpie's list tells
+// another magpie it as magpie_icon, never an agent or a shared caller.
+func (e Entry) GroupLogo() string {
+	if e.Group != "" || e.RemoteGroup() {
+		return BuiltinGroupIcon(e.GroupIcon)
+	}
+	return ""
+}
+
 // Labels are how an agent's list names each of es, in order: as Label, or,
 // when the user wants names plain (settings' PlainNames, #335), by the
 // name alone — but for two or more models the list would call the same,

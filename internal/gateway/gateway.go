@@ -2597,6 +2597,9 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 					if lg := e.LocalServer(); lg != "" {
 						m["magpie_local"] = lg
 					}
+					if ic := e.GroupLogo(); ic != "" {
+						m["magpie_icon"] = ic
+					}
 					// the API it is best asked on here, which
 					// native_endpoints' order doesn't say: that magpie's
 					// agents are wired to it (OoopsHh on X)

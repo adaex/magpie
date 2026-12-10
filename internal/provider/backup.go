@@ -83,6 +83,11 @@ func RestoreGroups(gs []Group) error {
 		if g.ID == "" || g.ID != GroupSlug(g.ID) {
 			continue
 		}
+		if ic, err := CleanGroupIcon(g.Icon); err == nil {
+			g.Icon = ic
+		} else {
+			g.Icon = ""
+		}
 		g.Auto = false
 		if i := slices.IndexFunc(f.Groups, func(x Group) bool { return x.ID == g.ID }); i >= 0 {
 			f.Groups[i] = g
@@ -158,6 +163,13 @@ func mirror(ps []Provider, gs []Group, settingsHere bool) error {
 	f.Providers = out
 	before := f.Groups
 	f.Groups = slices.DeleteFunc(slices.Clone(gs), func(g Group) bool { return g.ID == "" || g.ID != GroupSlug(g.ID) })
+	for i := range f.Groups {
+		if ic, err := CleanGroupIcon(f.Groups[i].Icon); err == nil {
+			f.Groups[i].Icon = ic
+		} else {
+			f.Groups[i].Icon = ""
+		}
+	}
 	if err := store(f); err != nil {
 		return err
 	}

@@ -29,7 +29,7 @@
 const MAKERS = {
   "claude-color": "Anthropic", openai: "OpenAI", "gemini-color": "Google", "deepseek-color": "DeepSeek", xai: "xAI",
   "qwen-color": "Qwen", kimi: "Moonshot AI", "zhipu-color": "Zhipu", "minimax-color": "MiniMax", "mistral-color": "Mistral",
-  mimocode: "Xiaomi", stepfun: "StepFun",
+  mimocode: "Xiaomi", stepfun: "StepFun", "doubao-color": "Doubao", "hunyuan-color": "Hunyuan", "wenxin-color": "ERNIE", longcat: "LongCat",
 };
 const RANK = Object.keys(MAKERS);
 

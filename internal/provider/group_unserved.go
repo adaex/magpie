@@ -122,6 +122,9 @@ func whyUnserved(entries []Entry, find entryOf, off func(pid, model string) bool
 		if DecisionGroup(ms) {
 			return nil, ""
 		}
+		if ic := ResolveGroupIcon(g, all); ic != "" {
+			return []string{ic}, cmp.Or(why, WhyGroupNoServer)
+		}
 		for _, m := range ms {
 			if !slices.Contains(icons, m.Provider.Icon) {
 				icons = append(icons, m.Provider.Icon)
@@ -179,6 +182,9 @@ func whyUnserved(entries []Entry, find entryOf, off func(pid, model string) bool
 		why = WhyGroupUnticked
 	default:
 		why = WhyGroupNoServer
+	}
+	if ic := ResolveGroupIcon(g, all); ic != "" {
+		return []string{ic}, why
 	}
 	return icons, why
 }

@@ -4145,6 +4145,9 @@ type Entry struct {
 	// that runs a remote magpie's model there, as its list said
 	// (catalog.Model's; LocalServer)
 	Local string `json:"-"`
+	// GroupIcon is the built-in logo of one of a remote magpie's routing
+	// groups, as its list said (catalog.Model's Icon; GroupLogo)
+	GroupIcon string `json:"-"`
 	// Cards and CardsTold are, for one of a remote magpie's routing
 	// groups, the provider paths there of its members' quota cards, as
 	// its list said them (catalog.Model's)
@@ -4616,7 +4619,12 @@ func sharedEntry(p *Provider, m catalog.Model, s settings.Settings) Entry {
 		e.Plain = m.Plain
 	}
 	if p.IsRemoteMagpie() {
-		e.By, e.Local, e.Cards, e.CardsTold = m.By, m.Local, m.Cards, m.CardsTold
+		e.By, e.Local, e.GroupIcon, e.Cards, e.CardsTold = m.By, m.Local, m.Icon, m.Cards, m.CardsTold
+		if e.RemoteGroup() {
+			if ic := BuiltinGroupIcon(m.Icon); ic != "" {
+				e.Icons = []string{ic}
+			}
+		}
 	}
 	// a model that thinks still does with the levels the user kept or
 	// none at all; one its source says nothing of thinks as most of the

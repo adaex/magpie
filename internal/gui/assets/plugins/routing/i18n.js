@@ -1068,6 +1068,7 @@ magpie.strings({
     "{name} goes back to {v}, saved as a new version you can undo": "{name} 回到 {v}，存为一个新版本，可以再撤销",
     "{name} is back to v{n}": "{name} 已恢复到 v{n}",
     "Reasoning maps": "推理档位映射",
+    "Automatic uses the vendor logo when all models share one maker, or your providers’ logos otherwise": "自动模式下，成员模型同属一个厂商时使用该厂商图标，否则显示各供应商图标",
   },
   "zh-TW": {
     "Restore magpie's auto-discovered group": "恢復成 magpie 自動發現",
@@ -2136,6 +2137,7 @@ magpie.strings({
     "{name} goes back to {v}, saved as a new version you can undo": "{name} 回到 {v}，存為一個新版本，可以再撤銷",
     "{name} is back to v{n}": "{name} 已恢復到 v{n}",
     "Reasoning maps": "推理檔位映射",
+    "Automatic uses the vendor logo when all models share one maker, or your providers’ logos otherwise": "自動模式下，成員模型同屬一個廠商時使用該廠商圖示，否則顯示各供應商圖示",
   },
   ja: {
     "Restore magpie's auto-discovered group": "magpie の自動作成に戻す",
@@ -3204,6 +3206,7 @@ magpie.strings({
     "{name} goes back to {v}, saved as a new version you can undo": "{name} を {v} に戻し、新しい版として保存します。元に戻すこともできます",
     "{name} is back to v{n}": "{name} を v{n} に戻しました",
     "Reasoning maps": "推論レベルの対応",
+    "Automatic uses the vendor logo when all models share one maker, or your providers’ logos otherwise": "自動では、メンバーが同じメーカーのモデルならそのロゴを使い、そうでなければ各プロバイダのロゴを表示します",
   },
   de: {
     "Restore magpie's auto-discovered group": "Auf die von magpie gefundene Gruppe zurücksetzen",
@@ -4272,5 +4275,6 @@ magpie.strings({
     "{name} goes back to {v}, saved as a new version you can undo": "{name} geht zurück auf {v}, gespeichert als neue Version, die sich rückgängig machen lässt",
     "{name} is back to v{n}": "{name} ist zurück auf v{n}",
     "Reasoning maps": "Reasoning-Zuordnung",
+    "Automatic uses the vendor logo when all models share one maker, or your providers’ logos otherwise": "Automatisch nutzt das Hersteller-Symbol, wenn alle Modelle vom selben Hersteller stammen, sonst die Symbole der Anbieter",
   },
 });

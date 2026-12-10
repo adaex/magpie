@@ -3118,7 +3118,7 @@ function routingPage(part) {
     for (const r of rs) {
       const key = wayOf(r), g = r.group, f = r.order.find((x) => !x.fallback) || r.order[0];
       const agents = [...new Set([...(out.get(key)?.agents || []), callerName(r)])];
-      out.set(key, g ? { id: key, route: true, pk: "route/group/" + g.id, name: g.name, ref: g.ref || "group/" + g.id, routing: g.routing || "", agents }
+      out.set(key, g ? { id: key, route: true, pk: "route/group/" + g.id, name: g.name, ref: g.ref || "group/" + g.id, routing: g.routing || "", icon: g.icon || "", agents }
         : { id: key, route: true, pk: "route/" + r.provider, name: f?.name || r.provider, ref: r.model, routing: f?.routing || "", icon: f ? f.icon || f.preset || "generic" : "",
           lone: r.order.filter((x) => !x.fallback).length <= 1, agents });
     }
@@ -3205,22 +3205,29 @@ function routingPage(part) {
   // ("fast>cheap"), at depth d
   // It folds from its heading: what it routes to is then the heading's,
   // which says what they do together, as a fold of keys does.
+  const subNodeIcon = (ic) => ic ? icon(ic) : svg(FAN, 14, 1.5);
   function subNode(key, info, d) {
     let s = subs.get(key);
+    const icName = info.icon || "";
     if (!s) {
       const li = el("li", "rt-sub"), name = el("b"), id = el("code", "mdl"), mode = el("i"), n = el("span", "n"), chev = el("span", "chev");
-      const st = el("em"), tg = el("span", "tag");
+      const st = el("em"), tg = el("span", "tag"), ic = subNodeIcon(icName);
       chev.append(svg(CHEV, 12, 1.7));
       cutTip(st);
-      // a route's heading has its provider's logo, a group's the fan
-      li.append(info.route && info.icon ? icon(info.icon) : svg(FAN, 14, 1.5), name, id, n, mode, chev, st, tg);
+      // a route's or group's logo when resolved/configured, else the fan
+      li.append(ic, name, id, n, mode, chev, st, tg);
       li.classList.toggle("rt-route", !!info.route);
       li.tabIndex = 0;
       li.setAttribute("role", "button");
-      s = { li, name, id, mode, n, st, tg, wire: path(), key, sub: true };
+      s = { li, ic, icName, name, id, mode, n, st, tg, wire: path(), key, sub: true };
       li.onclick = () => toggleSub(s);
       li.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSub(s); } };
       subs.set(key, s);
+    } else if (s.icName !== icName) {
+      const next = subNodeIcon(icName);
+      s.ic.replaceWith(next);
+      s.ic = next;
+      s.icName = icName;
     }
     s.up = d ? key.slice(0, key.lastIndexOf(">")) : null;
     s.pk = info.route ? info.pk : "group/" + info.id;
@@ -3534,7 +3541,8 @@ function routingPage(part) {
       const via = rows.get(id).path;
       for (let d = 1; d <= via.length; d++) { const k = via.slice(0, d).join(">"); under.set(k, (under.get(k) || 0) + 1); }
     }
-    const els = [], want = new Set(), infos = rs.flatMap((r) => r.group?.subs || []);
+    const els = [], want = new Set(), subInfo = new Map();
+    for (const r of rs) for (const sub of r.group?.subs || []) subInfo.set(sub.id, sub);
     const elWay = []; // the route each of els is under, null for a route's own heading
     const add = (e, w) => { els.push(e); elWay.push(w); };
     for (const id of ids) {
@@ -3549,7 +3557,7 @@ function routingPage(part) {
         if (!want.has(key)) {
           want.add(key);
           const way = !d && ways?.get(via[0]);
-          const s = subNode(key, way || infos.find((x) => x.id === via[d]) || { id: via[d], name: via[d] }, d);
+          const s = subNode(key, way || subInfo.get(via[d]) || { id: via[d], name: via[d] }, d);
           // a route's heading starts open, whatever its length (a second
           // agent coming shouldn't fold the first's rows away), unless its
           // rows were measured too tall for the window (tallOf)
@@ -8221,7 +8229,7 @@ function routingPage(part) {
   const namedOf = (g) => (g.members || []).filter((x) => !(g.matched || []).includes(x));
   // savedOf: a group as groups/save takes it, as it is now: what a change
   // made outside the editor spreads its own over
-  const savedOf = (g) => ({ id: g.id, name: g.name, note: g.note || "", members: namedOf(g), match: g.match || [], routing: g.routing || "", pick: g.pick || "", review: g.review || "", affinity: g.affinity || "", noReroute: !!g.noReroute, sink: !!g.sink, noSink: !!g.noSink, firstToken: g.firstToken || 0, patience: g.patience || 0, rules: g.rules || [], effort: g.effort || "", classifier: g.classifier || "", classifierMore: g.classifierMore || [], intentSure: g.intentSure ?? null, classifyPrompt: g.classifyPrompt || "", classifyImage: !!g.classifyImage, context: g.context || 0, compact: g.compact || 0, levels: g.levels || [], family: g.family || "", fast: g.fast || [], ultra: g.ultra || [], speed: g.speed || "", standard: g.standard || [], off: g.off || [], weights: g.weights || {}, effortMaps: g.effortMaps || {}, accounts: g.accounts || [], unlists: !!g.unlists, listedAs: g.listedAs || "" });
+  const savedOf = (g) => ({ id: g.id, name: g.name, note: g.note || "", icon: g.icon || "", members: namedOf(g), match: g.match || [], routing: g.routing || "", pick: g.pick || "", review: g.review || "", affinity: g.affinity || "", noReroute: !!g.noReroute, sink: !!g.sink, noSink: !!g.noSink, firstToken: g.firstToken || 0, patience: g.patience || 0, rules: g.rules || [], effort: g.effort || "", classifier: g.classifier || "", classifierMore: g.classifierMore || [], intentSure: g.intentSure ?? null, classifyPrompt: g.classifyPrompt || "", classifyImage: !!g.classifyImage, context: g.context || 0, compact: g.compact || 0, levels: g.levels || [], family: g.family || "", fast: g.fast || [], ultra: g.ultra || [], speed: g.speed || "", standard: g.standard || [], off: g.off || [], weights: g.weights || {}, effortMaps: g.effortMaps || {}, accounts: g.accounts || [], unlists: !!g.unlists, listedAs: g.listedAs || "" });
   const fixedOf = (id) => subOf(id) ? "" : splitMember(id)[1];
   const fixedWords = (level) => t("{level} reasoning", { level: level.split("+").join(" / ") });
   // a routing group among a group's members: group/<id>
@@ -8238,7 +8246,7 @@ function routingPage(part) {
     return true;
   };
   // editDraftOf: the editor's draft of g as it is now
-  const editDraftOf = (g) => ({ name: g.name, note: g.note || "", listedAs: g.listedAs || "", members: [...g.members], match: [...(g.match || [])], matched: [...(g.matched || [])], fast: [...(g.fast || [])], ultra: [...(g.ultra || [])], speed: g.speed || "", standard: [...(g.standard || [])], off: [...(g.off || [])], weights: { ...(g.weights || {}) }, effortMaps: Object.fromEntries(Object.entries(g.effortMaps || {}).map(([id, m]) => [id, { ...m }])), accounts: [...(g.accounts || [])], keys: [...(g.keys || [])], redact: g.redact || "", routing: g.routing || "", pick: g.pick || "", review: g.review || "", affinity: g.affinity || "", noReroute: !!g.noReroute, sink: sinkModeOf(g), unlists: !!g.unlists, firstToken: g.firstToken || 0, patience: g.patience || 0, context: g.context || 0, compact: g.compact || 0, classifier: g.classifier || "", classifierMore: [...(g.classifierMore || [])], intentSure: g.intentSure ?? null, classifyPrompt: g.classifyPrompt || "", classifyImage: !!g.classifyImage, effort: g.effort || "", levels: [...(g.levels || [])], rules: (g.rules || []).map((r) => ({ ...r, ...(r.more?.length ? { more: [...r.more] } : {}), intent: r.intent || "", agents: [...(r.agents || [])], folders: [...(r.folders || [])], exceptFolders: [...(r.exceptFolders || [])], where: (r.where || []).map((c) => ({ ...c })), time: r.time ? { ...r.time, days: [...(r.time.days || [])] } : null })) });
+  const editDraftOf = (g) => ({ name: g.name, note: g.note || "", icon: g.icon || "", listedAs: g.listedAs || "", members: [...g.members], match: [...(g.match || [])], matched: [...(g.matched || [])], fast: [...(g.fast || [])], ultra: [...(g.ultra || [])], speed: g.speed || "", standard: [...(g.standard || [])], off: [...(g.off || [])], weights: { ...(g.weights || {}) }, effortMaps: Object.fromEntries(Object.entries(g.effortMaps || {}).map(([id, m]) => [id, { ...m }])), accounts: [...(g.accounts || [])], keys: [...(g.keys || [])], redact: g.redact || "", routing: g.routing || "", pick: g.pick || "", review: g.review || "", affinity: g.affinity || "", noReroute: !!g.noReroute, sink: sinkModeOf(g), unlists: !!g.unlists, firstToken: g.firstToken || 0, patience: g.patience || 0, context: g.context || 0, compact: g.compact || 0, classifier: g.classifier || "", classifierMore: [...(g.classifierMore || [])], intentSure: g.intentSure ?? null, classifyPrompt: g.classifyPrompt || "", classifyImage: !!g.classifyImage, effort: g.effort || "", levels: [...(g.levels || [])], rules: (g.rules || []).map((r) => ({ ...r, ...(r.more?.length ? { more: [...r.more] } : {}), intent: r.intent || "", agents: [...(r.agents || [])], folders: [...(r.folders || [])], exceptFolders: [...(r.exceptFolders || [])], where: (r.where || []).map((c) => ({ ...c })), time: r.time ? { ...r.time, days: [...(r.time.days || [])] } : null })) });
   // offIn: the members of a group magpie found whose provider is switched
   // off (XYenon on Discord). magpie keeps them in the group so agents on it
   // aren't moved while one is off (#2671), but the gateway skips them, so a
@@ -8275,7 +8283,86 @@ function routingPage(part) {
     for (const m of ms) if (!at.has(m.provider ?? m.providerName)) at.set(m.provider ?? m.providerName, at.size);
     return ms.map((m, i) => [m, at.get(m.provider ?? m.providerName), i]).sort(([a, x, i], [b, y, j]) => x - y || (b.released || "").localeCompare(a.released || "") || i - j).map(([m]) => m);
   };
-  const groupIcons = (g) => { const shown = shownMembers(g); return [...new Map((g.memberInfo || []).filter((i) => i.icon && shown.includes(i.id)).map((i) => [i.provider || i.icon, i.icon])).values()]; };
+  const groupIcons = (g) => {
+    const own = g?.icon || g?.resolvedIcon || g?.autoIcon;
+    if (own) return [own];
+    const shown = shownMembers(g);
+    return [...new Map((g.memberInfo || []).filter((i) => i.icon && shown.includes(i.id)).map((i) => [i.provider || i.icon, i.icon])).values()];
+  };
+  // Mirrors provider.ModelIcon + provider.AutoGroupIcon for live icon preview
+  // inside the group editor before saving.
+  const MODEL_FAMILY_ICONS = [
+    ["claude", "claude-color"],
+    ["gpt", "openai"], ["o1", "openai"], ["o3", "openai"], ["o4", "openai"], ["codex", "openai"],
+    ["gemini", "gemini-color"], ["gemma", "gemini-color"],
+    ["deepseek", "deepseek-color"],
+    ["grok", "xai"],
+    ["kimi", "kimi"], ["moonshot", "kimi"],
+    ["glm", "zhipu-color"],
+    ["qwen", "qwen-color"], ["qwq", "qwen-color"],
+    ["mistral", "mistral-color"], ["codestral", "mistral-color"], ["devstral", "mistral-color"], ["magistral", "mistral-color"],
+    ["minimax", "minimax-color"],
+    ["mimo", "mimocode"], ["xiaomi", "mimocode"],
+    ["step", "stepfun"],
+    ["doubao", "doubao-color"],
+    ["hunyuan", "hunyuan-color"],
+    ["ernie", "wenxin-color"], ["wenxin", "wenxin-color"],
+    ["longcat", "longcat"],
+  ];
+  const EFFORT_WORDS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+  const modelMakerIcon = (model) => {
+    let id = String(model || "").trim().toLowerCase();
+    const slash = id.lastIndexOf("/");
+    if (slash >= 0) id = id.slice(slash + 1);
+    if (!id) return "";
+    for (const [prefix, ic] of MODEL_FAMILY_ICONS) if (id.startsWith(prefix)) return ic;
+    return "";
+  };
+  const memberModelForIcon = (raw) => {
+    let s = String(raw || "").trim().replace(/^magpie\//, "");
+    const hash = s.lastIndexOf("#");
+    if (hash > 0) s = s.slice(0, hash);
+    if (s.endsWith(":fast")) s = s.slice(0, -5);
+    const col = s.lastIndexOf(":");
+    if (col > 0 && s.slice(col + 1).split("+").every((p) => EFFORT_WORDS.has(p))) {
+      s = s.slice(0, col);
+      if (s.endsWith(":fast")) s = s.slice(0, -5);
+    }
+    s = s.trim();
+    if (!s) return "";
+    const slash = s.indexOf("/");
+    return slash >= 0 ? s.slice(slash + 1).trim() : s;
+  };
+  const autoGroupIconOf = (members, selfId = "") => {
+    const visited = new Set(selfId ? [selfId.toLowerCase()] : []);
+    let shared = "", count = 0;
+    const walk = (list, depth) => {
+      if (depth > 8) return true;
+      for (const raw of list || []) {
+        const s = String(raw || "").trim();
+        if (!s) continue;
+        if (s.startsWith("group/") || s.startsWith("auto/")) {
+          const sub = subOf(s) || (groups?.groups || []).find((x) => x.ref === s || "group/" + x.id === s);
+          const key = (sub?.id || s.slice(s.indexOf("/") + 1)).toLowerCase();
+          if (!key || visited.has(key)) continue;
+          visited.add(key);
+          if (sub && !walk([...(sub.members || []), ...(sub.matched || [])], depth + 1)) return false;
+          continue;
+        }
+        if (s.startsWith("re:") || s.includes("*")) continue;
+        const model = memberModelForIcon(s);
+        if (!model) continue;
+        const ic = modelMakerIcon(model);
+        if (!ic) return false;
+        if (!shared) shared = ic;
+        else if (shared !== ic) return false;
+        count++;
+      }
+      return true;
+    };
+    return walk(members, 0) && count > 0 ? shared : "";
+  };
+  let moreGroupIcons;
   // classifierOptions: what a group's classifier is picked from: Jev, the
   // routing groups but the group itself (it would ask itself), then the
   // models; classifierName says one as a picked chip does
@@ -9466,7 +9553,7 @@ function routingPage(part) {
   const HIST_ICON = "M2.6 8a5.4 5.4 0 1 0 1.6-3.8M2.6 2.6v2.6h2.6M8 5.2v3l2 1.3";
   const HIST_KIND = { before: "Before the first change", created: "Created", changed: "Changed", renamed: "Renamed", restored: "Restored v{n}", removed: "Removed", found: "Restored magpie's auto-discovered group" };
   // each field as the editor labels it; a list is told apart item by item
-  const HIST_FIELDS = [["name", "Name"], ["note", "Note"], ["listedAs", "Listed as"], ["members", "Models", "list"], ["match", "Patterns", "list"], ["rules", "Rules", "list"],
+  const HIST_FIELDS = [["name", "Name"], ["note", "Note"], ["icon", "Icon"], ["listedAs", "Listed as"], ["members", "Models", "list"], ["match", "Patterns", "list"], ["rules", "Rules", "list"],
     ["routing", "Routing"], ["affinity", "Stays"], ["noReroute", "Account gone"], ["unlists", "Model lists"], ["sink", "Rate limited"], ["firstToken", "Slow to start"], ["patience", "Every member busy"],
     ["context", "Context window"], ["compact", "Compact at"], ["effort", "Effort"], ["levels", "Levels", "list"], ["classifier", "Classifier"], ["classifierMore", "Classifier", "list"],
     ["classifyPrompt", "Classifier prompt"], ["classifyImage", "Images"], ["review", "Review"], ["accounts", "Accounts", "list"], ["keys", "Gateway keys", "list"],
@@ -12094,6 +12181,7 @@ function routingPage(part) {
     // and did nothing (悠悠哥 on Discord)
     for (const k of ["members", "match", "matched", "fast", "ultra", "standard", "off", "rules", "accounts", "keys"]) if (!Array.isArray(d[k])) d[k] = [];
     if (typeof d.speed !== "string") d.speed = "";
+    if (typeof d.icon !== "string") d.icon = "";
     if (!d.weights || typeof d.weights !== "object") d.weights = {};
     if (!d.effortMaps || typeof d.effortMaps !== "object") d.effortMaps = {};
     const ed = el("div", "editor rt-gedit");
@@ -12208,6 +12296,89 @@ function routingPage(part) {
     noteIn.maxLength = 200; // provider.NoteLongest
     noteIn.oninput = () => { d.note = noteIn.value; };
     ed.append(el("label", "", t("Note")), noteIn);
+    // group logo: custom built-in/uploaded icon, else auto-resolved from
+    // members' models when they share one maker (fallback to providers' logos)
+    let iconOpen = false, iconSeek = "";
+    const iconBox = el("div", "icon-pick");
+    const iconWrap = el("div");
+    const iconHint = el("div", "hint", t("Automatic uses the vendor logo when all models share one maker, or your providers’ logos otherwise"));
+    const drawIcon = () => {
+      iconBox.replaceChildren();
+      const autoIc = autoGroupIconOf([...d.members, ...(d.matched || [])], g?.id || "") ||
+        (g && d.members.length === g.members.length && d.members.every((x, i) => x === g.members[i]) ? g.autoIcon || "" : "");
+      const shownIc = d.icon || autoIc;
+      const now = el("span", "icon-now");
+      now.append(shownIc ? icon(shownIc) : el("span", "ic", svg(FAN, 16, 1.5)));
+      iconBox.append(now);
+      const file = el("input");
+      file.type = "file";
+      file.accept = "image/png,image/jpeg,image/gif,image/webp,image/x-icon,image/svg+xml,.ico,.svg";
+      file.hidden = true;
+      file.onchange = async () => {
+        const f = file.files[0];
+        if (!f) return;
+        try {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          let bin = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          const data = await api("icons", { data: btoa(bin) });
+          if (gEdit?.draft !== d || !iconBox.isConnected) return;
+          d.icon = data.icon;
+          iconOpen = false;
+          drawIcon();
+        } catch (e) {
+          if (gEdit?.draft === d) status(e.message, "err");
+        }
+      };
+      const choose = el("button", "text", t("Choose a picture…"));
+      choose.type = "button";
+      choose.onclick = () => file.click();
+      const builtin = el("button", "text", t("Built-in icons"));
+      builtin.type = "button";
+      builtin.onclick = async () => {
+        if (!moreGroupIcons) {
+          builtin.disabled = true;
+          try { moreGroupIcons = (await import(new URL("providericons.js", document.baseURI).href)).MORE_ICONS; }
+          catch (e) { if (gEdit?.draft === d) status(e.message, "err"); return; }
+          finally { builtin.disabled = false; }
+          if (gEdit?.draft !== d || !iconBox.isConnected) return;
+        }
+        iconOpen = !iconOpen;
+        drawIcon();
+      };
+      iconBox.append(file, choose, builtin);
+      if (d.icon) {
+        const reset = el("button", "text", t("Automatic"));
+        reset.type = "button";
+        reset.onclick = () => { d.icon = ""; drawIcon(); };
+        iconBox.append(reset);
+      }
+      if (iconOpen && moreGroupIcons) {
+        const grid = el("div", "icon-grid");
+        const names = [...new Set([...(providers?.presets || []).map((p) => p.icon), ...moreGroupIcons].filter((n) => n && n !== "generic"))]
+          .sort((a, b) => a.replace(/-color$/, "").localeCompare(b.replace(/-color$/, "")));
+        const find = input(iconSeek, t("Find an icon…"));
+        find.onkeydown = (e) => e.stopPropagation();
+        find.oninput = () => {
+          iconSeek = find.value;
+          const q = iconSeek.trim().toLowerCase();
+          for (const b of grid.querySelectorAll("button")) b.hidden = !!q && !b.title.includes(q);
+        };
+        for (const n of names) {
+          const b = el("button", n === d.icon ? "on" : "");
+          b.type = "button";
+          b.title = n.replace(/-color$/, "");
+          b.append(icon(n));
+          b.onclick = () => { d.icon = n; iconOpen = false; drawIcon(); };
+          grid.append(b);
+        }
+        iconBox.append(find, grid);
+        find.oninput();
+      }
+    };
+    drawIcon();
+    iconWrap.append(iconBox, iconHint);
+    ed.append(el("label", "", t("Icon")), iconWrap);
     const sw = el("div", "gsuffix");
     sw.append(sfxSaid);
     sayLabel();
@@ -12410,6 +12581,7 @@ function routingPage(part) {
     let planSoon = () => {};
     const draw = () => {
       planSoon();
+      drawIcon();
       drawAccounts();
       drawReview();
       drawCtx();
@@ -14132,7 +14304,7 @@ function routingPage(part) {
       if (own && !d.levels.length) return status(t("Pick a level to offer, or leave them to its models"), "warn");
       saveBtn.classList.add("busy");
       // refused, Add can be pressed again (busy, it takes no clicks)
-      groupAction("save", { id: idOf(), from: g?.id, name: d.name.trim() || idOf(), note: (d.note || "").trim(), listedAs: listedOf(), members: namedOf(d), placed: d.members, match: d.match, routing: d.routing, pick: d.pick || "", review: d.members.length > 1 && d.members.includes(d.review) ? d.review : "", affinity: d.affinity, noReroute: d.affinity === "strict" && !!d.noReroute, sink: d.sink === "sink" && sinkable(d.routing), noSink: d.sink === "", firstToken: d.firstToken || 0, patience: d.patience || 0, rules: d.rules, effort: d.effort, classifier: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifier : "", classifierMore: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifierMore || [] : [], intentSure: d.intentSure ?? null, classifyPrompt: (d.classifyPrompt || "").trim(), classifyImage: !!d.classifyImage, context: d.context || 0, compact: d.compact || 0, levels: own ? d.levels : [], family: g?.family || "", fast: d.fast.filter((x) => d.members.includes(x)), ultra: d.ultra.filter((x) => d.fast.includes(x) && d.members.includes(x)), speed: d.speed, standard: d.standard.filter((x) => d.members.includes(x) && !d.fast.includes(x)), off: d.off.filter((x) => d.members.includes(x)), weights: Object.fromEntries(Object.entries(d.weights).filter(([x, n]) => d.members.includes(x) && n > 1)), effortMaps: Object.fromEntries(Object.entries(d.effortMaps).filter(([x, m]) => d.members.includes(x) && Object.keys(m).length)), accounts: d.accounts.filter((a) => accountPids().includes(a.slice(0, a.indexOf("/")))), keys: d.keys, redact: d.redact || "follow", unlists: !!d.unlists, template: d.template || "" }, t(g ? "{name} saved" : "{name} added", { name: d.name.trim() || idOf() }))
+      groupAction("save", { id: idOf(), from: g?.id, name: d.name.trim() || idOf(), note: (d.note || "").trim(), icon: d.icon || "", listedAs: listedOf(), members: namedOf(d), placed: d.members, match: d.match, routing: d.routing, pick: d.pick || "", review: d.members.length > 1 && d.members.includes(d.review) ? d.review : "", affinity: d.affinity, noReroute: d.affinity === "strict" && !!d.noReroute, sink: d.sink === "sink" && sinkable(d.routing), noSink: d.sink === "", firstToken: d.firstToken || 0, patience: d.patience || 0, rules: d.rules, effort: d.effort, classifier: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifier : "", classifierMore: d.rules.some((r) => r.intent) || d.effort === "auto" ? d.classifierMore || [] : [], intentSure: d.intentSure ?? null, classifyPrompt: (d.classifyPrompt || "").trim(), classifyImage: !!d.classifyImage, context: d.context || 0, compact: d.compact || 0, levels: own ? d.levels : [], family: g?.family || "", fast: d.fast.filter((x) => d.members.includes(x)), ultra: d.ultra.filter((x) => d.fast.includes(x) && d.members.includes(x)), speed: d.speed, standard: d.standard.filter((x) => d.members.includes(x) && !d.fast.includes(x)), off: d.off.filter((x) => d.members.includes(x)), weights: Object.fromEntries(Object.entries(d.weights).filter(([x, n]) => d.members.includes(x) && n > 1)), effortMaps: Object.fromEntries(Object.entries(d.effortMaps).filter(([x, m]) => d.members.includes(x) && Object.keys(m).length)), accounts: d.accounts.filter((a) => accountPids().includes(a.slice(0, a.indexOf("/")))), keys: d.keys, redact: d.redact || "follow", unlists: !!d.unlists, template: d.template || "" }, t(g ? "{name} saved" : "{name} added", { name: d.name.trim() || idOf() }))
         .then(() => saveBtn.classList.remove("busy"));
     };
     // what goes wrong is said where it is seen, never a click that does nothing
@@ -14226,7 +14398,7 @@ function routingPage(part) {
   // Settings' search (app.js finder.js, canlee886 on X): the groups by name,
   // and what a group's editor sets, each with the words it is found by in
   // English and the reader's language: a group's strategy is its Routing
-  const G_FIELDS = [["Name"], ["Note"], ["In agents’ lists", "hidden show"], ["Models", "members model"], ["Accounts", "keys"], ["Gateway keys"],
+  const G_FIELDS = [["Name"], ["Note"], ["Icon", "logo picture"], ["In agents’ lists", "hidden show"], ["Models", "members model"], ["Accounts", "keys"], ["Gateway keys"],
     ["Masking", "redact"], ["Listed as", "id case uppercase"], ["Patterns", "match"], ["Model lists"], ["Routing", "strategy order turn", "Routing strategies", ...GROUP_ROUTE_OPTS.map((x) => x[1])],
     ["Rate limited", "429"], ["Slow to start", "first token timeout"], ["Every member busy"], ["Context", "window"], ["Compact at", "compaction"], ["Stays", "affinity session sticky"]];
   window.routingFind = () => featuresOff.has("groups") || !groups ? null : {
@@ -14260,7 +14432,7 @@ function routingPage(part) {
     if (!groups) await loadGroups();
     if (!groups) return;
     if (groupDirty() && !(await confirmDiscard())) return;
-    gEdit = { id: "", draft: { name: name || modelOf(id)?.name || id.split("/").pop(), members: [id], fast: [], ultra: [], routing: "", affinity: "", rules: [] } };
+    gEdit = { id: "", draft: { name: name || modelOf(id)?.name || id.split("/").pop(), icon: "", members: [id], fast: [], ultra: [], routing: "", affinity: "", rules: [] } };
     renderGroups();
     const ed = gList.querySelector(".rt-gedit");
     if (ed && window.scrollOnPurpose?.(ev)) ed.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -14271,7 +14443,7 @@ function routingPage(part) {
     if (groupDirty() && !(await confirmDiscard())) return;
     gSel = null;
     if (gSmart) { gSmartAbort?.abort(); gSmartAbort = null; gSmart = null; gSmartFlow = null; gMorph = [SMART_SLOT, ""]; }
-    gEdit = { id: "", draft: { name: "", members: [], match: [], matched: [], fast: [], ultra: [], off: [], routing: "", affinity: "", rules: [] } };
+    gEdit = { id: "", draft: { name: "", icon: "", members: [], match: [], matched: [], fast: [], ultra: [], off: [], routing: "", affinity: "", rules: [] } };
     renderGroups();
     if (!ev) return;
     const ed = gList.querySelector(".rt-gedit");
