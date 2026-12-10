@@ -132,11 +132,13 @@ func magpieSearches(ctx context.Context, p provider.Provider) bool {
 // searchesItself says whether the provider searches the web by itself when
 // asked on this API.
 func searchesItself(p provider.Provider, proto provider.Protocol) bool {
-	// a relay said to search (#359), and a plugin whose config hook says
+	// a relay said to search (#359, #9330), and a plugin whose config hook says
 	// its upstream does (#2027), on an API it has an address for: one with
 	// only a Chat address is a plugin's (chatPluginSearches), never a
-	// custom provider's. Another sign-in's Searches is never read.
-	saidTo := saidToSearch(p) && (proto == provider.Anthropic || proto == provider.Responses) && p.Base(proto) != "" ||
+	// custom provider's. Vertex AI and plugins don't use key+URL Gemini
+	// search here. Another sign-in's Searches is never read.
+	saidTo := saidToSearch(p) && (proto == provider.Anthropic || proto == provider.Responses ||
+		proto == provider.Gemini && !p.IsPlugin() && !p.IsVertex()) && p.Base(proto) != "" ||
 		proto == provider.Chat && chatPluginSearches(p)
 	if p.Account != nil {
 		// Grok by its id: moved to its plugin, its account is the plugin's;
@@ -208,14 +210,22 @@ func googlePlugin(p provider.Provider) bool {
 }
 
 // geminiKeySearches is a provider asked with a key at Google AI Studio's
-// Gemini API, the Google Gemini preset's beside its OpenAI-compatible one
-// (provider.AIStudioGemini; cocoasoda on Discord): Gemini runs googleSearch
+// Gemini API (provider.AIStudioGemini; cocoasoda on Discord), or a custom
+// Gemini API provider with Searches set (#9330): Gemini runs googleSearch
 // there for a request that declares no function, as on Code Assist. One
 // that does — Codex's every turn, Claude Code's — is given magpie's search,
-// which the provider answers itself (searchesOwn), so the searches spend
-// the user's own Gemini API credit. No other vendor's API is read as one.
+// which a Gemini-only provider answers itself (searchesOwn), so the
+// searches spend the user's own Gemini API credit. Vertex AI, plugins and
+// signed-in accounts are not read as one.
 func geminiKeySearches(p provider.Provider) bool {
 	return p.Account == nil && !p.IsPlugin() && !p.IsVertex() && searchesItself(p, provider.Gemini)
+}
+
+// geminiOnlyKeySearches is a key+URL provider that searches by itself on
+// Gemini's API alone, not on Anthropic's, Responses' or Chat's: an AI
+// Studio key, or a custom Gemini provider with Searches set (#9330).
+func geminiOnlyKeySearches(p provider.Provider) bool {
+	return geminiKeySearches(p) && !searchesItself(p, provider.Anthropic) && !searchesItself(p, provider.Responses) && !searchesItself(p, provider.Chat)
 }
 
 // searchModel is a model Code Assist runs googleSearch for: Gemini's, not
@@ -464,8 +474,8 @@ const manualRelayRank = 6
 const choreFlagshipRank = 6
 
 // namedSearcherRank is searchRank as Settings may name it: a Kimi Code
-// plan, by its search service, and a relay said to search on Anthropic's or
-// Responses' API come last, and only by hand.
+// plan, by its search service, and a relay said to search on Anthropic's,
+// Responses' or Gemini's API come last, and only by hand.
 func namedSearcherRank(p provider.Provider) (int, bool) {
 	if r := searchRank(p); r >= 0 {
 		return r, false
@@ -473,7 +483,7 @@ func namedSearcherRank(p provider.Provider) (int, bool) {
 	if provider.KimiCodeSearch(p) != "" {
 		return manualRelayRank, true
 	}
-	if saidToSearch(p) && (searchesItself(p, provider.Anthropic) || searchesItself(p, provider.Responses)) {
+	if saidToSearch(p) && (searchesItself(p, provider.Anthropic) || searchesItself(p, provider.Responses) || searchesItself(p, provider.Gemini)) {
 		return manualRelayRank, true
 	}
 	return -1, false
@@ -615,7 +625,7 @@ func Searchers() []SearcherChoice {
 		if len(ms) == 0 {
 			continue
 		}
-		out = append(out, SearcherChoice{Provider: p, Small: searcherModel(p), Models: ms, rank: r, ManualOnly: manualOnly, Own: googleAccount(p) || geminiKeySearches(p), Search: codexSearches(p)})
+		out = append(out, SearcherChoice{Provider: p, Small: searcherModel(p), Models: ms, rank: r, ManualOnly: manualOnly, Own: googleAccount(p) || geminiOnlyKeySearches(p), Search: codexSearches(p)})
 	}
 	slices.SortStableFunc(out, func(a, b SearcherChoice) int { return cmp.Compare(a.rank, b.rank) })
 	return out
@@ -884,7 +894,7 @@ func searcherCand(p provider.Provider) (smallCand, bool) {
 	// what searchableModel says of a model is the model's and the
 	// provider's list's, which keptSmallCands is kept by
 	var keep func(catalog.Model) bool
-	if googleAccount(p) || geminiKeySearches(p) || p.IsRemoteMagpie() || partSearcher(p) {
+	if googleAccount(p) || geminiOnlyKeySearches(p) || p.IsRemoteMagpie() || partSearcher(p) {
 		keep = func(m catalog.Model) bool { return searchableModel(p, m.ID) }
 	}
 	return smallReadyOf(p, keptSmallCands(p, "search", keep), provider.Anthropic)

@@ -53,14 +53,16 @@ func canSearchFor(p provider.Provider) bool {
 
 // searchesOwn is whether p searches for its own models: by its Kimi Code
 // plan's, GLM Coding Plan's (glmSearches) or WorkBuddy plan's search
-// service (#1798), or a Google sign-in's
-// or an AI Studio key's own Gemini (geminiKeySearches). Never with provider search Off in Settings (#1483), which
-// leaves the search APIs alone, nor with plugins/search off.
+// service (#1798), or a Google sign-in's or a Gemini key provider's own
+// Gemini (geminiOnlyKeySearches: AI Studio, or a custom Gemini provider
+// set to search by itself, #9330). Never with provider search Off in
+// Settings (#1483), which leaves the search APIs alone, nor with
+// plugins/search off.
 func searchesOwn(p provider.Provider) bool {
 	if !searchServed() || settings.Shared().Searcher == "off" {
 		return false
 	}
-	return provider.KimiCodeSearch(p) != "" || glmSearches(p) || wbSearches(p) || (googleAccount(p) || geminiKeySearches(p)) && searcherModel(p) != ""
+	return provider.KimiCodeSearch(p) != "" || glmSearches(p) || wbSearches(p) || (googleAccount(p) || geminiOnlyKeySearches(p)) && searcherModel(p) != ""
 }
 
 // searchingOn is ctx for the searches made for a model of p.

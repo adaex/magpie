@@ -45,6 +45,39 @@ func TestSearcherPickerOffersResponsesRelay(t *testing.T) {
 	}
 }
 
+// A custom provider on Google's Gemini API, saved with "Searches the web by
+// itself" ticked (#9330), is offered in Settings › Models › Web search's
+// searcher picker with its Gemini non-image models only, and marked Own.
+func TestSearcherPickerOffersGeminiRelay(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	srv := httptest.NewServer(http.NotFoundHandler()) // no /models
+	t.Cleanup(srv.Close)
+	mux := http.NewServeMux()
+	providerRoutes(mux, nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("POST", "/api/provider/save", strings.NewReader(
+		`{"new":true,"name":"Gemini Relay","gemini":"`+srv.URL+`/v1beta","baseAPI":"gemini","key":"k","searches":true,"icon":"generic","models":["gemini-2.5-pro","gemini-2.5-flash-image"]}`)))
+	if w.Code != 200 {
+		t.Fatalf("save: %d %s", w.Code, w.Body)
+	}
+	var s settingsJSON
+	searchState(&s)
+	if len(s.SearchChoices) != 1 || s.SearchChoices[0].Name != "Gemini Relay" {
+		t.Fatalf("choices = %+v", s.SearchChoices)
+	}
+	c := s.SearchChoices[0]
+	if !c.Own || len(c.Models) != 1 || c.Models[0].ID != c.ID+"/gemini-2.5-pro" || c.Small != "gemini-2.5-pro" {
+		t.Errorf("choice = %+v", c)
+	}
+	if len(s.SearchRelays) != 1 || len(s.SearchLeftOut) != 0 {
+		t.Errorf("relays %v, left out %v", s.SearchRelays, s.SearchLeftOut)
+	}
+}
+
 // Settings saves the searchers after the one named (searcherThen) when
 // each can search, keeps them through a save that doesn't send them (the
 // page's other rows), and clears them on an empty list.

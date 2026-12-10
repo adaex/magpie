@@ -9779,7 +9779,7 @@ function drawEditor(p, presetID) {
   // protocol: the protocol it was typed for, and the URL as typed
   let carried = null;
   // the Web search row, shown while there is an API it can search on
-  const searchable = () => !!((draft.anthropic || "").trim() || (draft.responses || "").trim());
+  const searchable = () => ["anthropic", "responses", "gemini"].some((k) => draft[k]?.trim());
   let showSearch = () => {};
   // the Masking row, shown while every address is on this computer or
   // the local network
@@ -10232,7 +10232,7 @@ function drawEditor(p, presetID) {
   if (custom) {
     const [stk, scb] = tick(t("Searches the web by itself"), !!draft.searches);
     scb.onchange = () => { draft.searches = scb.checked; };
-    const row = field(t("Web search"), stk, t("For a relay in front of Anthropic's or OpenAI's API: Claude Code's WebSearch and Codex's web_search and web.run go to it as sent, not through magpie's search. magpie doesn't automatically search with it for other models, but you can name it as the searcher."));
+    const row = field(t("Web search"), stk, t("For an Anthropic, OpenAI or Gemini API relay: Claude Code's WebSearch, Codex's web_search and web.run, and Gemini's googleSearch go to it as sent, not through magpie's search. magpie won't search with it for other models unless you name it as the searcher."));
     showSearch = () => { for (const e of row) e.style.display = searchable() ? "" : "none"; };
     showSearch();
     advIn.append(...row);

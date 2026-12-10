@@ -254,8 +254,9 @@ const providerUsage = `usage:
                                    (Advanced › Other addresses: the relay's backup, asked at the same paths
                                     when its base URL takes no connection)
        magpie provider set my-relay search=yes
-                                   (the relay answers Claude Code's WebSearch and Codex's web search itself, web_search
-                                    and web.run's /alpha/search: those go to it as sent, not through magpie's search)
+                                   (the relay answers Claude Code's WebSearch, Codex's web search (web_search,
+                                    web.run's /alpha/search) or Gemini's googleSearch itself: those go to it as
+                                    sent, not through magpie's search)
        magpie provider add lmstudio address=http://192.168.1.5:1234
        magpie provider set lmstudio address=192.168.1.5:1234
                                    (Ollama, LM Studio, oMLX, MLX-Serve or llama.cpp on another port or computer: each
@@ -1700,8 +1701,9 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 		case "search":
 			// yes: the vendor searches the web by itself, a web search a
 			// client offers going to it as it was sent, Codex's web.run
-			// (/alpha/search) too (a relay in front of Anthropic's or
-			// OpenAI's API; YIXIE233 on X)
+			// (/alpha/search) and Gemini's googleSearch too (a relay in
+			// front of Anthropic's, OpenAI's or Gemini's API; #359,
+			// YIXIE233 on X, #9330)
 			if v != "yes" && v != "no" {
 				return fmt.Errorf("search=yes|no, not %q", v)
 			}

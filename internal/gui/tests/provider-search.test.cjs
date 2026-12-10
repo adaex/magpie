@@ -1,12 +1,12 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// A custom provider's "Searches the web by itself" (#359): a relay in front
-// of Anthropic's or OpenAI's own API, whose web search magpie can't tell
-// from its host. The editor has a Web search row with it, opening as it was
-// saved; Save posts it, ticked or not. A relay with only a Chat address has
-// no API to search on: the row comes once an Anthropic one is typed. A
-// signed-in account (Codex here) has no such row: magpie knows how it
-// searches. Its note names Codex's web.run, which goes to such a relay
-// too (YIXIE233 on X), and reads whole at a phone's width. In English,
+// A custom provider's "Searches the web by itself" (#359, #9330): a relay in
+// front of Anthropic's, OpenAI's or Gemini's API, whose web search magpie
+// can't tell from its host. The editor has a Web search row with it, opening
+// as it was saved; Save posts it, ticked or not. A relay with only a Chat
+// address has no API to search on: the row comes once an Anthropic or Gemini
+// one is typed. A signed-in account (Codex here) has no such row: magpie knows
+// how it searches. Its note names Codex's web.run and Gemini's googleSearch
+// (YIXIE233 on X, #9330), and reads whole at a phone's width. In English,
 // Chinese, Traditional Chinese, Japanese and German.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -29,6 +29,7 @@ const relay = {
 };
 const searching = { ...relay, id: "searching", name: "Searching", searches: true };
 const chatOnly = { ...relay, id: "chatonly", name: "Chat Only", chat: "https://chat.example.com/v1", anthropic: "" };
+const geminiOnly = { ...relay, id: "geminionly", name: "Gemini Only", chat: "", anthropic: "", gemini: "https://relay.example.com/google/v1beta", baseAPI: "gemini", models: [{ id: "gemini-2.5-pro", name: "Gemini 2.5 Pro", on: true }] };
 const codex = {
   id: "codex", name: "Codex", icon: "codex-color", chat: "", responses: "", anthropic: "", catalog: "",
   models: [{ id: "gpt-6", name: "GPT-6", on: true }], agents: [], fallback: [], headers: {}, keyList: [],
@@ -37,7 +38,7 @@ const codex = {
 };
 
 function serve(lang, posts) {
-  const providers = { providers: [relay, searching, chatOnly, codex], presets: [], excluded: [], gateway: { running: true, window: true } };
+  const providers = { providers: [relay, searching, chatOnly, geminiOnly, codex], presets: [], excluded: [], gateway: { running: true, window: true } };
   const state = { agents: [], profiles: [], settings: { lang, theme: "light" } };
   return async (route) => {
     const url = new URL(route.request().url());
@@ -59,13 +60,13 @@ function serve(lang, posts) {
 }
 
 const words = {
-  en: { tick: "Searches the web by itself", save: "Save", more: "More endpoints", anthropic: "Anthropic URL" },
-  zh: { tick: "自己能联网搜索", save: "保存", more: "更多端点", anthropic: "Anthropic 地址" },
-  "zh-TW": { tick: "自己能聯網搜尋", save: "儲存", more: "更多端點", anthropic: "Anthropic 位址" },
-  ja: { tick: "自分でウェブ検索する", save: "保存", more: "その他のエンドポイント", anthropic: "Anthropic URL" },
-  de: { tick: "Sucht selbst im Web", save: "Speichern", more: "Weitere Endpunkte", anthropic: "Anthropic-URL" },
+  en: { tick: "Searches the web by itself", save: "Save", more: "More endpoints", anthropic: "Anthropic URL", gemini: "Gemini URL" },
+  zh: { tick: "自己能联网搜索", save: "保存", more: "更多端点", anthropic: "Anthropic 地址", gemini: "Gemini 地址" },
+  "zh-TW": { tick: "自己能聯網搜尋", save: "儲存", more: "更多端點", anthropic: "Anthropic 位址", gemini: "Gemini 位址" },
+  ja: { tick: "自分でウェブ検索する", save: "保存", more: "その他のエンドポイント", anthropic: "Anthropic URL", gemini: "Gemini URL" },
+  de: { tick: "Sucht selbst im Web", save: "Speichern", more: "Weitere Endpunkte", anthropic: "Anthropic-URL", gemini: "Gemini-URL" },
 };
-const note = "For a relay in front of Anthropic's or OpenAI's API: Claude Code's WebSearch and Codex's web_search and web.run go to it as sent, not through magpie's search. magpie doesn't automatically search with it for other models, but you can name it as the searcher.";
+const note = "For an Anthropic, OpenAI or Gemini API relay: Claude Code's WebSearch, Codex's web_search and web.run, and Gemini's googleSearch go to it as sent, not through magpie's search. magpie won't search with it for other models unless you name it as the searcher.";
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
   for (const lang of ["en", "zh", "zh-TW", "ja", "de"]) {
@@ -110,8 +111,22 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       assert.equal(saved.body.id, "relay");
       assert.equal(saved.body.searches, true);
       const missing = await page.evaluate((note) => ["zh", "zh-TW", "ja", "de"].flatMap((l) =>
-        ["Web search", "Searches the web by itself", note].filter((k) => !I18N[l][k] || !I18N[l][note].includes("web.run")).map((k) => l + ": " + k)), note);
-      assert.deepEqual(missing, [], "every string has its Chinese, Japanese and German, web.run named");
+        ["Web search", "Searches the web by itself", note].filter((k) => !I18N[l][k] || !I18N[l][note].includes("web.run") || !I18N[l][note].includes("googleSearch")).map((k) => l + ": " + k)), note);
+      assert.deepEqual(missing, [], "every string has its Chinese, Japanese and German, web.run and googleSearch named");
+      assert.deepEqual(errors, []);
+    });
+
+    test(`${engine} ${lang}: a Gemini-only custom provider shows the row and saves searches`, async (t) => {
+      const { page, errors, posts } = await open(t, "Gemini Only");
+      const tick = page.locator(".editor label.tick", { hasText: w.tick });
+      await tick.scrollIntoViewIfNeeded();
+      assert.equal(await tick.isVisible(), true, "Gemini-only custom provider shows the row");
+      assert.equal(await box(page).isChecked(), false);
+      await box(page).check();
+      const saved = await save(page, posts);
+      assert.equal(saved.action, "save");
+      assert.equal(saved.body.id, "geminionly");
+      assert.equal(saved.body.searches, true);
       assert.deepEqual(errors, []);
     });
 
@@ -138,18 +153,24 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await box(page).check();
       await url.fill("");
       assert.equal(await tick.isVisible(), false, "and goes with it");
+      const gemUrl = page.locator(".editor details.more label", { hasText: w.gemini }).locator("xpath=following-sibling::div[1]//input");
+      await gemUrl.fill("https://relay.example.com/google/v1beta");
+      assert.equal(await tick.isVisible(), true, "the row comes with a Gemini address");
+      await gemUrl.fill("");
+      assert.equal(await tick.isVisible(), false, "and goes with it too");
       const saved = await save(page, posts);
       assert.equal(saved.body.searches, false, "not saved as searching with nothing to search on");
       assert.deepEqual(errors, []);
     });
 
-    test(`${engine} ${lang}: at a phone's width the note names web.run and reads whole`, async (t) => {
+    test(`${engine} ${lang}: at a phone's width the note names web.run and googleSearch and reads whole`, async (t) => {
       const { page, errors } = await open(t, "Relay", 400);
       const tick = page.locator(".editor label.tick", { hasText: w.tick });
       await tick.scrollIntoViewIfNeeded();
       assert.equal(await tick.isVisible(), true);
       const shown = await page.evaluate((note) => t(note), note);
       assert.match(shown, /web\.run/);
+      assert.match(shown, /googleSearch/);
       const help = page.locator(".editor").getByText(shown, { exact: true });
       assert.equal(await help.isVisible(), true, "the note is shown");
       const box = await help.boundingBox();

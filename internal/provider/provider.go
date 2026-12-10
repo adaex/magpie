@@ -381,10 +381,12 @@ type Provider struct {
 	PassHeaders []string `json:"passHeaders,omitempty"`
 
 	// Searches says the vendor answers a web search tool offered on its
-	// Anthropic or Responses API by itself (web_search_20250305,
-	// web_search): a relay in front of Anthropic's or OpenAI's API, which
-	// magpie can't tell from its host. A request offering one then goes to
-	// it as the client sent it, rather than given magpie's search (#359).
+	// Anthropic, Responses or Gemini API by itself (web_search_20250305,
+	// web_search, googleSearch): a relay in front of Anthropic's, OpenAI's
+	// or Google's Gemini API, which magpie can't tell from its host. A
+	// request offering one then goes to it as the client sent it (or with
+	// googleSearch on Gemini when no function tools are declared), rather
+	// than given magpie's search (#359, #9330).
 	Searches bool `json:"searches,omitempty"`
 
 	// CodexAsSent has a request Codex sends on the Responses API go to it

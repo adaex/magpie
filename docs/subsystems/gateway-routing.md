@@ -3397,7 +3397,20 @@ A key at AI Studio's Gemini API (`geminiKeySearches`) ranks with a Google
 sign-in (5), by googleSearch, and like one is `Own`: its own models search
 first whoever is named. Before, it searched for its own models only and
 the picker never listed it (cocoasoda on Discord,
-`TestAIStudioKeySearchesForOthers`).
+`TestAIStudioKeySearchesForOthers`). A custom key+URL provider with a
+Gemini base URL and `Searches: true` (`search=yes`, #9330) also satisfies
+`searchesItself(p, provider.Gemini)` and `geminiKeySearches` (excluding
+Vertex AI, plugins and signed-in accounts): Gemini models without function
+tools (or with `tool_choice: "none"`) send `{"googleSearch": {}}` on its
+Gemini API (`searchesFor`), `searchRank` leaves it out so magpie never
+picks it automatically for other providers' models, `namedSearcherRank`
+offers it for manual selection in Settings, and when Gemini is its only
+searching API (`geminiOnlyKeySearches`), `searchableModel` keeps Gemini
+non-image models and `searchesOwn` answers tool-bearing turns on its own
+models via a separate `googleSearch` request (`TestCustomGeminiSearchesByGoogleSearch`,
+`TestCustomGeminiSearchesBoundaries`,
+`TestCustomGeminiSearchesManualSearcherAndMultiProto`,
+`TestSearcherPickerOffersGeminiRelay`).
 Gemini's other tools of its own a client offers (`urlContext`,
 `codeExecution`, `googleMaps` and the rest, `Request.GoogleTools`, from a
 Gemini client's `tools` or the same objects among a Chat request's,
