@@ -4,21 +4,57 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/yetone/magpie/internal/catalog"
 )
 
-// The headers a third-party Anthropic API's key goes in (Provider.AuthHeader).
+// The headers a third-party Anthropic or Gemini API's key goes in
+// (Provider.AuthHeader): Anthropic defaults to sending both x-api-key and
+// Authorization: Bearer (AuthBoth); a third-party Gemini API defaults to
+// x-goog-api-key and switches to Authorization: Bearer when AuthBearer is set.
 const (
-	AuthBoth    = ""                  // x-api-key and Authorization: Bearer, the default
-	AuthXAPIKey = catalog.AuthXAPIKey // x-api-key alone
+	AuthBoth    = ""                  // default (both on Anthropic, x-goog-api-key on Gemini)
+	AuthXAPIKey = catalog.AuthXAPIKey // x-api-key alone on Anthropic (x-goog-api-key on Gemini)
 	AuthBearer  = catalog.AuthBearer  // Authorization: Bearer alone
 )
 
 // AuthChoices are the values Provider.AuthHeader takes.
 var AuthChoices = []string{AuthBoth, AuthXAPIKey, AuthBearer}
+
+// googleAPIHost reports whether base points at Google's own API domain
+// (googleapis.com or any subdomain such as generativelanguage.googleapis.com),
+// where an API key sent as a Bearer token is refused ("Expected OAuth 2 access
+// token").
+func googleAPIHost(base string) bool {
+	h := HostOf(base)
+	if i := strings.LastIndexByte(h, '@'); i >= 0 {
+		h = h[i+1:]
+	}
+	if host, _, err := net.SplitHostPort(h); err == nil {
+		h = host
+	}
+	return h == "googleapis.com" || strings.HasSuffix(h, ".googleapis.com")
+}
+
+// GeminiAuth reports whether p's Gemini API is a third-party endpoint whose
+// key header Provider.AuthHeader can switch to Authorization: Bearer in place
+// of x-goog-api-key (#9234). Google's own Gemini API (googleapis.com), Vertex
+// AI, Azure, Bedrock, OpenCode's gateway, Factory's sign-in, Remote magpie and
+// every signed-in account have their own auth and never take this choice.
+func (p Provider) GeminiAuth() bool {
+	if p.Account != nil || p.IsVertex() || p.IsAzure() || p.IsBedrock() || p.FactoryGemini() || p.IsRemoteMagpie() {
+		return false
+	}
+	base := strings.TrimSpace(p.Gemini)
+	if base == "" {
+		return false
+	}
+	return !googleAPIHost(base) && openCodeGateway(base) == ""
+}
 
 // BothAuth says p's Anthropic requests carry its key in both x-api-key and
 // Authorization, as they do by default to a third-party Anthropic API: the
@@ -103,4 +139,13 @@ func (p Provider) listAuth(ctx context.Context) context.Context {
 		return ctx
 	}
 	return catalog.WithListAuth(ctx, p.AuthHeader, func(only string) { LearnAuthHeader(p.ID, only) })
+}
+
+// geminiListAuth is ctx for asking p's Gemini model list: Authorization: Bearer
+// when p opts into it on a third-party Gemini API, else x-goog-api-key.
+func (p Provider) geminiListAuth(ctx context.Context) context.Context {
+	if p.AuthHeader != AuthBearer || !p.GeminiAuth() {
+		return ctx
+	}
+	return catalog.WithListAuth(ctx, AuthBearer, nil)
 }

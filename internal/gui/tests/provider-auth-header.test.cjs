@@ -1,12 +1,14 @@
 // Run with Node's test runner and Playwright on the module path; see README.md.
-// A third-party Anthropic API's Key header (Aloha on Discord: a service
-// answering 401 "x-api-key 和 Authorization 不可以同时存在"): the editor has a
-// Key header row, Both, x-api-key or Authorization: Bearer, opening as it
-// was saved or learned; Save posts the pick. A relay with only a Chat
-// address has no row until an Anthropic one is typed, and none for
-// Anthropic's own or Bedrock Mantle's. Anthropic's own API (bothAuth false)
-// and a signed-in account have none. In English and
-// Chinese, and at a phone's width.
+// A third-party Anthropic or Gemini API's Key header (Aloha on Discord: a
+// service answering 401 "x-api-key 和 Authorization 不可以同时存在"; #9234:
+// a Gemini relay requiring Authorization: Bearer): the editor has a Key header
+// row (Both, x-api-key or Authorization: Bearer for Anthropic; x-goog-api-key
+// or Authorization: Bearer for a third-party Gemini API alone), opening as it
+// was saved or learned; Save posts the pick. A relay with only a Chat address
+// has no row until a third-party Anthropic or Gemini URL is typed, and none
+// for Anthropic's own, Google's own (googleapis.com) or Bedrock Mantle's.
+// Anthropic's own API (bothAuth false), Google's own (geminiAuth false) and a
+// signed-in account have none. In English and Chinese, and at a phone's width.
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -27,18 +29,25 @@ const relay = {
   key: { set: true, masked: "sk-…one" }, keyList: [], balanceToken: { takes: false, set: false }, proxy: "", authHeader: "", bothAuth: true,
 };
 const learned = { ...relay, id: "learned", name: "Learned", authHeader: "x-api-key" };
+const geminiOnly = { ...relay, id: "gemonly", name: "Gem Only", anthropic: "", gemini: "https://relay.example.com/google/v1beta", baseAPI: "gemini", authHeader: "", bothAuth: false, geminiAuth: true };
+const geminiBearer = { ...geminiOnly, id: "gembearer", name: "Gem Bearer", authHeader: "bearer" };
+const dual = { ...relay, id: "dual", name: "Dual API", gemini: "https://relay.example.com/google/v1beta", authHeader: "", bothAuth: true, geminiAuth: true };
 const chatOnly = { ...relay, id: "chatonly", name: "Chat Only", chat: "https://chat.example.com/v1", anthropic: "", bothAuth: false };
 const official = { ...relay, id: "anthropic", name: "Anthropic", preset: "anthropic", icon: "", anthropic: "https://api.anthropic.com", bothAuth: false };
+const googleOfficial = { ...relay, id: "google", name: "Google Gemini", preset: "google", icon: "", chat: "https://generativelanguage.googleapis.com/v1beta/openai", anthropic: "", gemini: "https://generativelanguage.googleapis.com/v1beta", bothAuth: false, geminiAuth: false };
 const codex = {
   id: "codex", name: "Codex", icon: "codex-color", chat: "", responses: "", anthropic: "", catalog: "",
   models: [{ id: "gpt-6", name: "GPT-6", on: true }], agents: [], fallback: [], headers: {}, keyList: [],
   account: { agent: "codex", agentName: "Codex", user: "me@example.com", plan: "PLUS", logins: [{ user: "me@example.com", plan: "PLUS", active: true, on: true }] },
   proxy: "",
 };
-const presets = [{ id: "anthropic", name: "Anthropic", anthropic: "https://api.anthropic.com", added: true }];
+const presets = [
+  { id: "anthropic", name: "Anthropic", anthropic: "https://api.anthropic.com", added: true },
+  { id: "google", name: "Google Gemini", chat: "https://generativelanguage.googleapis.com/v1beta/openai", added: true },
+];
 
 function serve(lang, posts) {
-  const providers = { providers: [relay, learned, chatOnly, official, codex], presets, excluded: [], gateway: { running: true, window: true } };
+  const providers = { providers: [relay, learned, geminiOnly, geminiBearer, dual, chatOnly, official, googleOfficial, codex], presets, excluded: [], gateway: { running: true, window: true } };
   const state = { agents: [], profiles: [], settings: { lang, theme: "light" } };
   return async (route) => {
     const url = new URL(route.request().url());
@@ -60,12 +69,14 @@ function serve(lang, posts) {
 }
 
 const words = {
-  en: { label: "Key header", both: "Both", save: "Save", more: "More endpoints", anthropic: "Anthropic URL" },
-  zh: { label: "密钥请求头", both: "两者都发", save: "保存", more: "更多端点", anthropic: "Anthropic 地址" },
+  en: { label: "Key header", both: "Both", save: "Save", more: "More endpoints", anthropic: "Anthropic URL", gemini: "Gemini URL" },
+  zh: { label: "密钥请求头", both: "两者都发", save: "保存", more: "更多端点", anthropic: "Anthropic 地址", gemini: "Gemini 地址" },
 };
 const strings = [
   "Both", "Key header",
   "Which header the API key goes in on the Anthropic API. Most services take both; pick one for a service that refuses the two together. magpie also switches to one by itself when a service says so.",
+  "Which header the API key goes in on the Gemini API. Default is x-goog-api-key; pick Authorization: Bearer for relays that require it.",
+  "Which header the API key goes in on the Anthropic API (Authorization: Bearer also applies to the Gemini API). Most services take both; pick one for a service that refuses the two together. magpie also switches to one by itself when a service says so.",
 ];
 
 for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium", "webkit"])) {
@@ -91,6 +102,7 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await page.locator(".row.provider", { hasText: name }).first().click();
       await unfold(page);
       await page.locator(".editor .bar").waitFor();
+      if (name !== "Codex") await seg(page).waitFor({ state: "attached" });
       return { page, errors, posts };
     };
     const seg = (page) => page.locator(".editor .segs.auth-header");
@@ -145,15 +157,60 @@ for (const engine of (process.env.BROWSER ? [process.env.BROWSER] : ["chromium",
       await url.fill("https://bedrock-mantle.us-east-1.api.aws/anthropic");
       assert.equal(await seg(page).isVisible(), false, "Bedrock Mantle's takes x-api-key alone (@marktoown on X)");
       await url.fill("");
+      const gemUrl = page.locator(".editor details.more label", { hasText: w.gemini }).locator("xpath=following-sibling::div[1]//input");
+      await gemUrl.fill("https://relay.example.com/google/v1beta");
+      assert.equal(await seg(page).isVisible(), true, "the row comes with a third-party Gemini address");
+      assert.equal(await picked(page), "x-goog-api-key");
+      await gemUrl.fill("https://generativelanguage.googleapis.com/v1beta");
+      assert.equal(await seg(page).isVisible(), false, "Google's own Gemini API takes x-goog-api-key alone");
+      await gemUrl.fill("");
       const saved = await save(page, posts);
-      assert.equal("authHeader" in saved.body, false, "not said with no Anthropic address");
+      assert.equal("authHeader" in saved.body, false, "not said with no Anthropic or third-party Gemini address");
       assert.deepEqual(errors, []);
     });
 
-    test(`${engine} ${lang}: Anthropic's own API and a signed-in account have no row`, async (t) => {
+    test(`${engine} ${lang}: a third-party Gemini relay picks x-goog-api-key or Bearer, and a dual relay keeps Anthropic options`, async (t) => {
+      const { page, errors, posts } = await open(t, "Gem Only");
+      assert.equal(await seg(page).isVisible(), true);
+      assert.equal(await picked(page), "x-goog-api-key");
+      assert.equal(await seg(page).getByRole("button", { name: "x-api-key", exact: true }).isVisible(), false);
+      await seg(page).scrollIntoViewIfNeeded();
+      await seg(page).getByRole("button", { name: "Authorization: Bearer" }).click();
+      let saved = await save(page, posts);
+      assert.equal(saved.body.id, "gemonly");
+      assert.equal(saved.body.authHeader, "bearer");
+      await page.locator(".row.provider", { hasText: "Gem Bearer" }).first().click();
+      await unfold(page);
+      await page.locator(".editor .bar").waitFor();
+      await seg(page).waitFor({ state: "attached" });
+      assert.equal(await picked(page), "Authorization: Bearer");
+      await seg(page).scrollIntoViewIfNeeded();
+      await seg(page).getByRole("button", { name: "x-goog-api-key", exact: true }).click();
+      saved = await save(page, posts);
+      assert.equal(saved.body.id, "gembearer");
+      assert.equal(saved.body.authHeader, "");
+      await page.locator(".row.provider", { hasText: "Dual API" }).first().click();
+      await unfold(page);
+      await page.locator(".editor .bar").waitFor();
+      await seg(page).waitFor({ state: "attached" });
+      assert.equal(await seg(page).isVisible(), true);
+      assert.equal(await picked(page), w.both);
+      assert.equal(await seg(page).getByRole("button", { name: "x-api-key", exact: true }).isVisible(), true);
+      assert.deepEqual(errors, []);
+    });
+
+    test(`${engine} ${lang}: Anthropic's own API, Google's own Gemini API and a signed-in account have no row`, async (t) => {
       const { page, errors, posts } = await open(t, "Anthropic");
       assert.equal(await seg(page).isVisible(), false);
-      const saved = await save(page, posts);
+      let saved = await save(page, posts);
+      assert.equal("authHeader" in saved.body, false);
+      await page.locator(".editor .bar").getByRole("button", { name: lang === "zh" ? "取消" : "Cancel", exact: true }).click().catch(() => {});
+      await page.locator(".row.provider", { hasText: "Google Gemini" }).first().click();
+      await unfold(page);
+      await page.locator(".editor .bar").waitFor();
+      await seg(page).waitFor({ state: "attached" });
+      assert.equal(await seg(page).isVisible(), false);
+      saved = await save(page, posts);
       assert.equal("authHeader" in saved.body, false);
       await page.locator(".editor .bar").getByRole("button", { name: lang === "zh" ? "取消" : "Cancel", exact: true }).click().catch(() => {});
       await page.locator(".row.provider", { hasText: "Codex" }).first().click();

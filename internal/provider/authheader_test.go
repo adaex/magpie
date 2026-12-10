@@ -248,3 +248,244 @@ func TestRetryOneAuthOnlyOnThatRefusal(t *testing.T) {
 		t.Errorf("own header asked %v", got)
 	}
 }
+
+// A third-party Gemini API defaults to x-goog-api-key (both "" and x-api-key)
+// and switches to Authorization: Bearer when AuthHeader == AuthBearer (#9234).
+// Google's own Gemini API (googleapis.com), Vertex AI, Azure, Bedrock,
+// OpenCode, Factory's sign-in and signed-in accounts keep their own auth
+// regardless of AuthHeader.
+func TestGeminiBearerAuthHeadersAndSign(t *testing.T) {
+	relay := Provider{ID: "gem", Gemini: "https://relay.example.com/google/v1beta", Key: "sk-gem"}
+	if relay.BothAuth() {
+		t.Fatalf("pure Gemini relay counted as BothAuth")
+	}
+	if h := AuthHeaders(relay, Gemini); len(h) != 1 || h["x-goog-api-key"] != "sk-gem" || h["Authorization"] != "" {
+		t.Errorf("default: %v", h)
+	}
+	relay.AuthHeader = AuthXAPIKey
+	if h := AuthHeaders(relay, Gemini); len(h) != 1 || h["x-goog-api-key"] != "sk-gem" || h["Authorization"] != "" {
+		t.Errorf("x-api-key: %v", h)
+	}
+	relay.AuthHeader = AuthBearer
+	if h := AuthHeaders(relay, Gemini); len(h) != 1 || h["Authorization"] != "Bearer sk-gem" || h["x-goog-api-key"] != "" {
+		t.Errorf("bearer: %v", h)
+	}
+	// Sign sets Authorization: Bearer and no x-goog-api-key on the relay
+	req, _ := http.NewRequest(http.MethodPost, "https://relay.example.com/google/v1beta/models/gemini-2.5-pro:generateContent", nil)
+	if err := relay.Sign(context.Background(), req, Gemini, nil); err != nil {
+		t.Fatal(err)
+	}
+	if req.Header.Get("Authorization") != "Bearer sk-gem" || req.Header.Get("x-goog-api-key") != "" {
+		t.Errorf("relay Sign: auth=%q goog=%q", req.Header.Get("Authorization"), req.Header.Get("x-goog-api-key"))
+	}
+
+	// Defense in depth: even on a provider whose Gemini base is a third-party
+	// relay with AuthBearer, a Gemini-protocol request targeting Google's own
+	// host (e.g. Google Decisions API) never sends an API key as Bearer.
+	greq, _ := http.NewRequest(http.MethodPost, AIStudioGemini+"/decisions", nil)
+	if err := relay.Sign(context.Background(), greq, Gemini, nil); err != nil {
+		t.Fatal(err)
+	}
+	if greq.Header.Get("x-goog-api-key") != "sk-gem" || greq.Header.Get("Authorization") != "" {
+		t.Errorf("google target Sign: goog=%q auth=%q", greq.Header.Get("x-goog-api-key"), greq.Header.Get("Authorization"))
+	}
+
+	// Google official Gemini hosts never switch to Bearer
+	for _, base := range []string{
+		AIStudioGemini,
+		"https://generativelanguage.googleapis.com:443/v1beta",
+		"generativelanguage.googleapis.com",
+		"https://googleapis.com/v1beta",
+		"https://custom.googleapis.com/v1beta",
+	} {
+		official := Provider{ID: "google", Chat: "https://relay.example.com/v1", Gemini: base, Key: "AIza-test", AuthHeader: AuthBearer}
+		if h := AuthHeaders(official, Gemini); len(h) != 1 || h["x-goog-api-key"] != "AIza-test" || h["Authorization"] != "" {
+			t.Errorf("google host %q: %v", base, h)
+		}
+	}
+
+	// Non-google lookalike domain IS a third-party relay
+	lookalike := Provider{ID: "look", Gemini: "https://mygoogleapis.com/v1beta", Key: "sk-1", AuthHeader: AuthBearer}
+	if h := AuthHeaders(lookalike, Gemini); len(h) != 1 || h["Authorization"] != "Bearer sk-1" {
+		t.Errorf("mygoogleapis.com: %v", h)
+	}
+
+	// Vertex AI, Azure, FactoryGemini, OpenCode, and signed-in accounts keep their own auth
+	vertex := Provider{ID: "google-vertex", Preset: VertexPreset, Key: "AQ.express", AuthHeader: AuthBearer}
+	if len(AuthHeaders(vertex, Gemini)) != 0 {
+		t.Errorf("vertex: headers=%v", AuthHeaders(vertex, Gemini))
+	}
+	azure := Provider{ID: "az", Chat: "https://my.openai.azure.com/openai/v1", Gemini: "https://my.openai.azure.com/gemini", Key: "k", AuthHeader: AuthBearer}
+	if h := AuthHeaders(azure, Gemini); len(h) != 1 || h["api-key"] != "k" {
+		t.Errorf("azure: %v", h)
+	}
+	factory := Provider{ID: "factory", Key: "tok", Account: &Account{}, AuthHeader: AuthBearer}
+	if h := AuthHeaders(factory, Gemini); len(h) != 1 || h["Authorization"] != "Bearer tok" {
+		t.Errorf("factory: %v", h)
+	}
+	signedIn := Provider{ID: "acct", Account: &Account{Agent: "gemini"}, Gemini: "https://relay.example.com/v1beta", Key: "k", AuthHeader: AuthBearer}
+	if h := AuthHeaders(signedIn, Gemini); len(h) != 1 || h["x-goog-api-key"] != "k" {
+		t.Errorf("signed-in account: %v", h)
+	}
+	opencode := Provider{ID: "opencode-go", Preset: "opencode-go", Gemini: OpenCodeGoGemini, Key: "k", AuthHeader: AuthBearer}
+	if h := AuthHeaders(opencode, Gemini); len(h) != 1 || h["x-goog-api-key"] != "k" {
+		t.Errorf("opencode: %v", h)
+	}
+}
+
+func TestGeminiAuthPredicate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		p    Provider
+		want bool
+	}{
+		{"third-party relay", Provider{Gemini: "https://relay.example.com/google/v1beta"}, true},
+		{"lookalike domain", Provider{Gemini: "https://mygoogleapis.com/v1beta"}, true},
+		{"empty gemini", Provider{Chat: "https://relay.example.com/v1"}, false},
+		{"google official", Provider{Gemini: AIStudioGemini}, false},
+		{"google with port", Provider{Gemini: "https://generativelanguage.googleapis.com:443/v1beta"}, false},
+		{"google subdomain", Provider{Gemini: "https://custom.googleapis.com/v1beta"}, false},
+		{"vertex", Provider{Preset: VertexPreset, Gemini: "https://relay.example.com/v1beta"}, false},
+		{"azure", Provider{Chat: "https://my.openai.azure.com/openai/v1", Gemini: "https://my.openai.azure.com/gemini"}, false},
+		{"factory", Provider{ID: "factory", Account: &Account{}}, false},
+		{"signed-in account", Provider{Account: &Account{Agent: "gemini"}, Gemini: "https://relay.example.com/v1beta"}, false},
+		{"opencode", Provider{Preset: "opencode-go", Gemini: OpenCodeGoGemini}, false},
+		{"remote magpie", Provider{Preset: RemoteMagpiePreset, Gemini: "https://office.example.com/v1beta"}, false},
+	} {
+		if got := tc.p.GeminiAuth(); got != tc.want {
+			t.Errorf("%s: GeminiAuth() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A third-party Gemini relay that rejects x-goog-api-key with 401 and requires
+// Authorization: Bearer works end-to-end across model listing (List/Fetch),
+// endpoint/model probes (Test/TestModels), protocol detection (Detect), and
+// multi-key signing (WithKey) (#9234).
+func TestGeminiBearerListTestDetect(t *testing.T) {
+	azureHome(t)
+	type seenReq struct{ path, goog, auth string }
+	var mu sync.Mutex
+	var seen []seenReq
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		goog, auth := r.Header.Get("x-goog-api-key"), r.Header.Get("Authorization")
+		mu.Lock()
+		seen = append(seen, seenReq{r.URL.Path, goog, auth})
+		mu.Unlock()
+		if goog != "" || (auth != "Bearer sk-gem-1" && auth != "Bearer sk-gem-2") {
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"error":{"message":"Bearer token required"}}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/google/v1beta/models":
+			w.Write([]byte(`{"models":[{"name":"models/gemini-2.5-pro","displayName":"Gemini 2.5 Pro","supportedGenerationMethods":["generateContent"]}]}`))
+		case "/google/v1beta/models/gemini-2.5-pro:generateContent":
+			w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"hi"}]}}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	base := srv.URL + "/google/v1beta"
+	if err := Save(Provider{
+		ID:         "gem-bearer",
+		Name:       "Gemini Bearer",
+		Gemini:     base,
+		Key:        "sk-gem-1",
+		Keys:       []KeyAccount{{Key: "sk-gem-2"}},
+		AuthHeader: AuthBearer,
+		Models:     []string{"gemini-2.5-pro"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Find("gem-bearer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// List and Fetch both authenticate with Bearer
+	ms, err := p.List(context.Background())
+	if err != nil || len(ms) != 1 || ms[0].ID != "gemini-2.5-pro" {
+		t.Fatalf("List: %v %v", ms, err)
+	}
+	if _, err := p.Fetch(context.Background()); err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	// Multi-key WithKey preserves AuthHeader and signs with the second key's Bearer
+	p2 := p.WithKey(KeyAccount{Key: "sk-gem-2"})
+	if h := AuthHeaders(p2, Gemini); len(h) != 1 || h["Authorization"] != "Bearer sk-gem-2" {
+		t.Fatalf("WithKey auth: %v", h)
+	}
+	if ms2, err := p2.List(context.Background()); err != nil || len(ms2) != 1 {
+		t.Fatalf("second key List: %v %v", ms2, err)
+	}
+	// Test and TestModels succeed via Bearer
+	if rs := p.Test(context.Background()); len(rs) != 1 || !rs[0].OK || rs[0].Protocol != Gemini {
+		t.Fatalf("Test: %+v", rs)
+	}
+	if rs := p.TestModels(context.Background(), []string{"gemini-2.5-pro"}); len(rs) != 1 || !rs[0].OK {
+		t.Fatalf("TestModels: %+v", rs)
+	}
+	// Detect (with no saved ID, auto-fetching the Gemini model list first) succeeds on Gemini
+	unsaved := Provider{Gemini: base, Key: "sk-gem-1", AuthHeader: AuthBearer}
+	ds, err := unsaved.Detect(context.Background(), base, "")
+	if err != nil {
+		t.Fatalf("Detect: %v", err)
+	}
+	gemOK := false
+	for _, d := range ds {
+		if d.Protocol == Gemini && d.OK {
+			gemOK = true
+		}
+	}
+	if !gemOK {
+		t.Fatalf("Detect did not succeed on Gemini: %+v", ds)
+	}
+
+	mu.Lock()
+	got := append([]seenReq(nil), seen...)
+	mu.Unlock()
+	var sawKey2 bool
+	for _, r := range got {
+		if r.goog != "" {
+			t.Errorf("unexpected x-goog-api-key on %s: %+v", r.path, r)
+		}
+		if r.auth == "Bearer sk-gem-2" {
+			sawKey2 = true
+		}
+	}
+	if !sawKey2 {
+		t.Errorf("expected second key Bearer request in %+v", got)
+	}
+}
+
+// A hybrid provider (third-party Anthropic + third-party Gemini) whose
+// Anthropic endpoint learns x-api-key via RetryOneAuth still sends
+// x-goog-api-key on Gemini.
+func TestHybridAnthropicLearnedXAPIKeyKeepsGeminiGoogHeader(t *testing.T) {
+	azureHome(t)
+	srv, _ := oneHeaderOnly(t, bothRefusedZH)
+	if err := Save(Provider{
+		ID:        "hybrid",
+		Name:      "Hybrid",
+		Anthropic: srv.URL,
+		Gemini:    "https://relay.example.com/google/v1beta",
+		Key:       "k",
+		Models:    []string{"claude-haiku-4-5", "gemini-2.5-pro"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := Find("hybrid")
+	if rs := p.TestModels(context.Background(), []string{"claude-haiku-4-5"}); len(rs) != 1 || !rs[0].OK {
+		t.Fatalf("anthropic test: %+v", rs)
+	}
+	q, _ := Find("hybrid")
+	if q.AuthHeader != AuthXAPIKey {
+		t.Fatalf("learned %q, want %q", q.AuthHeader, AuthXAPIKey)
+	}
+	if h := AuthHeaders(*q, Gemini); len(h) != 1 || h["x-goog-api-key"] != "k" || h["Authorization"] != "" {
+		t.Fatalf("gemini after learning x-api-key: %v", h)
+	}
+}

@@ -264,6 +264,13 @@ func (p Provider) Sign(ctx context.Context, req *http.Request, proto Protocol, b
 	for k, v := range AuthHeaders(p, proto) {
 		req.Header.Set(k, v)
 	}
+	// Never send an API key as a Bearer token to Google's own API (for
+	// example a provider with a third-party Gemini base set to Bearer whose
+	// Decide URL points at generativelanguage.googleapis.com).
+	if proto == Gemini && !p.IsVertex() && !p.IsAzure() && !p.FactoryGemini() && p.Key != "" && req.URL != nil && googleAPIHost(req.URL.Host) {
+		req.Header.Del("Authorization")
+		req.Header.Set("x-goog-api-key", p.Key)
+	}
 	// The user's own headers ride on plain key+URL providers, after auth so
 	// they can override a default when a gateway insists on a private scheme.
 	// Written with the name as the user typed it — some gateways match

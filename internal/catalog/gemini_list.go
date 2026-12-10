@@ -14,7 +14,8 @@ import (
 )
 
 // FetchGemini lists the models at a Gemini API's base (…/v1beta), as
-// Google's Gemini API lists them: GET models, the key in x-goog-api-key,
+// Google's Gemini API lists them: GET models, the key in x-goog-api-key
+// (or Authorization: Bearer when ctx carries WithListAuth AuthBearer),
 // a page at a time (nextPageToken), each named models/{id} with the
 // methods it serves. Only those that serve generateContent are kept: the
 // list also has embedding models (embedContent), Imagen's (predict) and
@@ -67,7 +68,11 @@ func geminiPage(ctx context.Context, u, key string, headers map[string]string) (
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "magpie")
 	if key != "" {
-		req.Header.Set("x-goog-api-key", key)
+		if listAuthOf(ctx).only == AuthBearer {
+			req.Header.Set("Authorization", "Bearer "+key)
+		} else {
+			req.Header.Set("x-goog-api-key", key)
+		}
 	}
 	for k, v := range headers {
 		PutUserHeader(req.Header, k, v)

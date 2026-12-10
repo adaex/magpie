@@ -541,12 +541,15 @@ type Provider struct {
 	PinUpstream bool `json:"pinUpstream,omitempty"`
 
 	// AuthHeader is which header the key goes in on a third-party
-	// Anthropic API, which is sent both x-api-key and Authorization:
-	// Bearer by default (AuthBoth). A vendor that refuses the two together
-	// (Aloha on Discord: "x-api-key 和 Authorization 不可以同时存在") is
-	// sent one, AuthXAPIKey or AuthBearer: picked in the editor, or
-	// learned from that refusal (RetryOneAuth). Anthropic's, Bedrock's and
-	// Azure's own APIs, which take x-api-key alone, ignore it.
+	// Anthropic or Gemini API (#9234). A third-party Anthropic API is sent
+	// both x-api-key and Authorization: Bearer by default (AuthBoth), and
+	// a vendor that refuses the two together (Aloha on Discord: "x-api-key
+	// 和 Authorization 不可以同时存在") is sent one, AuthXAPIKey or
+	// AuthBearer: picked in the editor, or learned from that refusal
+	// (RetryOneAuth). A third-party Gemini API (GeminiAuth) defaults to
+	// x-goog-api-key and sends Authorization: Bearer when AuthBearer is
+	// set. Anthropic's, Google's (googleapis.com), Bedrock's, Azure's,
+	// Vertex AI's and OpenCode's own APIs ignore it.
 	AuthHeader string `json:"authHeader,omitempty"`
 
 	// Unredacted has requests to a provider go as the agent wrote them,

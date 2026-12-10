@@ -8338,6 +8338,7 @@ function asTyped() {
   // provider of the user's own
   body.insecureTLS = !!draft.insecureTLS;
   body.http1 = !!draft.http1;
+  if (draft.authHeader != null) body.authHeader = draft.authHeader;
   // a client certificate typed (#5596) and connect addresses are tried as they would be saved
   window.tlsTyped?.(draft, body);
   return body;
@@ -9787,7 +9788,7 @@ function drawEditor(p, presetID) {
   // the Certificate rows, shown over https:// (#2383, #5596)
   let showTLS = () => {};
   let pinBody = () => {};
-  // the Key header row, for a third-party Anthropic API
+  // the Key header row, for a third-party Anthropic or Gemini API
   let showAuth = () => {};
   // the Compaction row, for a Responses API (CarriesCompaction)
   let showCompaction = () => {};
@@ -10238,23 +10239,13 @@ function drawEditor(p, presetID) {
     advIn.append(...row);
   }
 
-  // a third-party Anthropic API's key header: both, or one for a service refusing two (Aloha)
-  const twoKeyHeaders = () => {
-    if (p?.account || vertex) return false;
-    if (p && !custom) return !!p.bothAuth;
-    const a = ((draft.anthropic ?? (isNew && pr ? pr.anthropic : "")) || "").trim();
-    if (!a) return false;
-    let host = "";
-    try { host = new URL(/^[a-z]+:\/\//i.test(a) ? a : "https://" + a).hostname.toLowerCase(); } catch { return true; }
-    return !host.endsWith("anthropic.com") && !/^bedrock-runtime\..*\.amazonaws\.com$/.test(host) && !/^bedrock-mantle\..*\.api\.aws$/.test(host) && !host.endsWith(".azure.com");
-  };
+  const addressOf = (k) => (draft[k] ?? (isNew && pr ? pr[k] : "")) || "";
+  // a third-party Anthropic or Gemini API's key header, drawn by authheader.js
+  let authSave = (b) => { if (p?.bothAuth || p?.geminiAuth) b.authHeader = draft.authHeader || ""; };
   if (!p?.account && !vertex) {
-    const seg = segs([["", t("Both")], ["x-api-key", "x-api-key"], ["bearer", "Authorization: Bearer"]], draft.authHeader || "", (v) => { draft.authHeader = v; });
-    seg.classList.add("auth-header");
-    const row = field(t("Key header"), seg, t("Which header the API key goes in on the Anthropic API. Most services take both; pick one for a service that refuses the two together. magpie also switches to one by itself when a service says so."));
-    showAuth = () => { for (const e of row) e.style.display = twoKeyHeaders() ? "" : "none"; };
-    showAuth();
-    advIn.append(...row);
+    const at = new Comment("Key header"), of = draft;
+    advIn.append(at);
+    import("./authheader.js").then(() => draft === of && (authSave = authHeaderRow({ p, draft, custom, at, addressOf, show: (f) => { showAuth = f; f(); } })), statusErr);
   }
 
   // the agent's User-Agent (#1851); an account or ownClient keeps its own
@@ -10265,7 +10256,6 @@ function drawEditor(p, presetID) {
     advIn.append(...field(t("User-Agent"), utk, t("Off, every request goes as magpie. A User-Agent set in Headers above always wins.")));
   }
 
-  const addressOf = (k) => (draft[k] ?? (isNew && pr ? pr[k] : "")) || "";
   // another magpie masks by its own Settings (CrazyMouse_TT on X)
   const remote = (p?.preset || pr?.id) === "remote-magpie";
   advIn.append(...unmaskRow(t(remote ? "The other magpie gets requests as written and masks them by its own Settings › Privacy. Off, they are masked here first." : "For a model running on this computer or your local network: secrets, personal data and your masked words go to it as written. Leave it off for a local relay or proxy that passes requests on to a vendor."), () => remote ? [] : ["chat", "responses", "anthropic", "gemini", "decide"].map(addressOf)));
@@ -10686,7 +10676,7 @@ function drawEditor(p, presetID) {
     body.searches = !!draft.searches && searchable();
     for (const k of ["libraryMCP", "libraryShared", "connectAgents", "mediaURL", "mediaAPI", "quotaGroups", "streamOff"]) if (draft[k] != null) body[k] = draft[k];
     body.pinUpstream = !!draft.pinUpstream;
-    if (twoKeyHeaders()) body.authHeader = draft.authHeader || "";
+    authSave(body);
     body.unredacted = !!draft.unredacted;
     body.countFree = !!draft.countFree;
     body.billing = draft.billing || "";

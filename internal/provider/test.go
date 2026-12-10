@@ -1082,9 +1082,13 @@ func AuthHeaders(p Provider, proto Protocol) map[string]string {
 		return map[string]string{"api-key": p.Key}
 	}
 	if proto == Gemini && !p.FactoryGemini() {
-		// Google's Gemini API takes an API key here, and turns one away as
-		// a Bearer token ("Expected OAuth 2 access token"); relays that
-		// answer as it does read it here too
+		// Google's Gemini API takes an API key in x-goog-api-key alone and
+		// turns one away as a Bearer token ("Expected OAuth 2 access token").
+		// Third-party Gemini relays default to x-goog-api-key too, and can opt
+		// into Authorization: Bearer via AuthHeader (GeminiAuth, #9234).
+		if p.AuthHeader == AuthBearer && p.GeminiAuth() {
+			return map[string]string{"Authorization": "Bearer " + p.Key}
+		}
 		return map[string]string{"x-goog-api-key": p.Key}
 	}
 	if proto == Anthropic {

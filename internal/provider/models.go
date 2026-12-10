@@ -1068,7 +1068,11 @@ func (p Provider) fetchOne(ctx context.Context) (fetched, error) {
 		// list nothing, or the wrong thing
 		anthropic := p.Chat == "" && p.Responses == ""
 		if anthropic {
-			ctx = p.listAuth(ctx)
+			if p.BothAuth() {
+				ctx = p.listAuth(ctx)
+			} else {
+				ctx = p.geminiListAuth(ctx)
+			}
 		}
 		ms, err := catalog.FetchURL(ctx, u, p.Key, anthropic, p.listHeadersAt(u))
 		if err != nil {
@@ -1134,7 +1138,7 @@ func (p Provider) fetchOne(ctx context.Context) (fetched, error) {
 			// listed as the Gemini API lists them, the key in its header,
 			// and merged like any other protocol's list (#1346)
 			asked[protoBase] = true
-			ms, _, err := catalog.FetchGemini(ctx, protoBase, p.Key, p.listHeadersAt(protoBase))
+			ms, _, err := catalog.FetchGemini(p.geminiListAuth(ctx), protoBase, p.Key, p.listHeadersAt(protoBase))
 			if err != nil {
 				if !slices.Contains(errs, err.Error()) {
 					errs = append(errs, err.Error())

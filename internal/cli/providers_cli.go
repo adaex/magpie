@@ -42,7 +42,7 @@ const providerUsage = `usage:
   magpie provider show <id>               the same
   magpie provider add <preset> <key|->    add a preset vendor   e.g. magpie provider add deepseek sk-… (- reads the key from stdin)
                                           again, it adds another (deepseek-2); k=v pairs too: id, name, header.X-Foo
-  magpie provider add <name> k=v…         add a custom vendor   k: url, anthropic, responses, gemini, decide, key, models, catalog, icon, header.X-Foo, balance, balance.path, balance.method, balance.token, models.url, media.url, media.api, list, search, user-agent,
+  magpie provider add <name> k=v…         add a custom vendor   k: url, anthropic, responses, gemini, decide, key, models, catalog, icon, header.X-Foo, balance, balance.path, balance.method, balance.token, models.url, media.url, media.api, list, search, user-agent, auth-header,
                                           access.key, access.secret (a Volcengine access key, or a Tencent Cloud SecretId and SecretKey, for its plan's windows;
                                           on Amazon Bedrock an AWS access key, which signs requests in place of an API key),
                                           access.token (a temporary AWS access key's session token)
@@ -57,6 +57,10 @@ const providerUsage = `usage:
                                           (a relay that checks they are Codex's own), codex=default fits them;
                                           user-agent=agent, the default, sends the User-Agent the agent gave
                                           (pi, opencode…); user-agent=magpie sends magpie's in its place;
+                                          auth-header=default|both|x-api-key|x-goog-api-key|bearer sets which
+                                          header the key goes in on a third-party Anthropic or Gemini API
+                                          (bearer sends Authorization: Bearer on either; default sends both on
+                                          Anthropic and x-goog-api-key on Gemini);
                                           compaction=native asks the provider Codex's own compaction and hands
                                           Codex its sealed item as it came (a Responses API, a ChatGPT account,
                                           Copilot), compaction=magpie, the default, has magpie summarise
@@ -1173,6 +1177,9 @@ func showProviderAsking(p provider.Provider, ask bool) error {
 	if p.MagpieUserAgent {
 		kv("user-agent", "magpie's"+muted.Render("  not the one the agent gave"))
 	}
+	if p.AuthHeader != "" {
+		kv("auth-header", p.AuthHeader)
+	}
 	if p.Unredacted {
 		why := "  Settings' redaction leaves its requests as written"
 		if !p.SkipsRedaction() {
@@ -1697,6 +1704,24 @@ func applyPairs(p *provider.Provider, pairs []string) error {
 			}
 			// an account goes as its own client either way
 			p.MagpieUserAgent = !on && p.Account == nil
+		case "auth-header", "authheader":
+			// which header the key goes in on a third-party Anthropic or Gemini
+			// API (#9234): default (both on Anthropic, x-goog-api-key on
+			// Gemini), x-api-key (Anthropic alone), or bearer (Authorization:
+			// Bearer on either)
+			if p.Account != nil {
+				return fmt.Errorf("%s signs in as its own client; auth-header= is for a provider with an API key", p.Name)
+			}
+			switch strings.ToLower(v) {
+			case "", "default", "both", "x-goog-api-key":
+				p.AuthHeader = provider.AuthBoth
+			case provider.AuthXAPIKey:
+				p.AuthHeader = provider.AuthXAPIKey
+			case provider.AuthBearer, "authorization":
+				p.AuthHeader = provider.AuthBearer
+			default:
+				return fmt.Errorf("auth-header=default|both|x-api-key|x-goog-api-key|bearer, not %q", v)
+			}
 		case "search":
 			// yes: the vendor searches the web by itself, a web search a
 			// client offers going to it as it was sent, Codex's web.run
