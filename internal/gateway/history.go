@@ -10,6 +10,7 @@ package gateway
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"encoding/json"
 	"hash/maphash"
@@ -581,27 +582,29 @@ func tally(d dayFile, c counted) counted {
 	return c
 }
 
-// routedAgain reads a route kept before Routed was: a try that asked
-// another magpie's routing group was marked swapped for the member it
-// routed to, and is routed (usage.GroupRouted). A try kept marked swapped
-// for its model spelled with other separators (deepseek-v4.1-flash
-// answered as deepseek-v4-1-flash) wasn't swapped (usage.SameSpelled), nor
-// was one answered under Google's name for the deployment serving its
-// Gemini model (gemini-3.8-flash as gemini-3.8-flash-n) or xAI's for a Grok
-// one (grok-4.7 as grok-4.7-build), usage.ServingName, nor one answered
-// under the name its provider's list gives it (usage.ListedAs). Its
-// agent is named again as usage.AgentOf names it now, as the ledger's
-// records are: Kimi Code's "kimi-code-cli", kept before AgentOf knew it,
-// is Kimi Code ("kimi") on the Routing page and the Context tab too, its
-// icon and name with it, not a card of its own drawn as the cube (jiabubu).
+// routedAgain reads a route kept before Routed or newer swap rules were: a
+// try that asked another magpie's routing group was marked swapped for the
+// member it routed to, and is routed (usage.GroupRouted). A try kept marked
+// swapped whose reply matches either the wire name or the internal model name
+// under current rules (usage.SwappedOnWire) or the name its provider's list
+// gives it (usage.ListedAs) is no longer marked swapped. Its agent is named
+// again as usage.AgentOf names it now, as the ledger's records are: Kimi
+// Code's "kimi-code-cli", kept before AgentOf knew it, is Kimi Code ("kimi")
+// on the Routing page and the Context tab too, its icon and name with it, not
+// a card of its own drawn as the cube (jiabubu).
 func (r *Route) routedAgain() {
 	if r.Agent != "" {
 		r.Agent = usage.AgentOf(r.Agent)
 	}
 	for i := range r.Tries {
-		if tr := &r.Tries[i]; tr.Swapped && usage.GroupRouted(tr.Model, tr.Served) {
+		tr := &r.Tries[i]
+		if !tr.Swapped {
+			continue
+		}
+		sent := cmp.Or(tr.Wire, tr.Model)
+		if usage.GroupRouted(sent, tr.Served) {
 			tr.Swapped, tr.Routed = false, true
-		} else if tr.Swapped && (usage.SameSpelled(tr.Model, tr.Served) || usage.ServingName(tr.Model, tr.Served) || usage.VendorAlias(tr.Model, tr.Served) || usage.RegionTail(tr.Model, tr.Served) || usage.ListedAs(tr.ID, tr.Model, tr.Served)) {
+		} else if sent != "" && tr.Served != "" && (!usage.SwappedOnWire(sent, tr.Model, tr.Served) || usage.ListedAs(tr.ID, tr.Model, tr.Served)) {
 			tr.Swapped = false
 		}
 	}

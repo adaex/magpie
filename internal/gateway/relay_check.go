@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yetone/magpie/internal/provider"
+	"github.com/yetone/magpie/internal/settings"
 	"github.com/yetone/magpie/internal/usage"
 )
 
@@ -154,6 +155,7 @@ func (s *Server) CheckRelay(ctx context.Context, providerID, model string) Relay
 	for _, x := range relayTools {
 		calls = append(calls, call{kind: RelayPartTool, ask: x.tool, prompt: x.q, want: x.tool, arg: x.arg, tools: true})
 	}
+	wires := settings.Load().Wires()
 	out.Parts = make([]RelayPart, len(calls))
 	var wg sync.WaitGroup
 	// three at a time: a relay that limits a key's concurrent calls should
@@ -182,7 +184,7 @@ func (s *Server) CheckRelay(ctx context.Context, providerID, model string) Relay
 			if c.kind == RelayPartCount {
 				p.PromptChars = len(c.prompt)
 			}
-			if p.Served != "" && !relayAnother(providerID, model, p.Served) {
+			if p.Served != "" && !relayAnother(wires, providerID, model, p.Served) {
 				p.Served = ""
 			}
 			if p.By == providerID {
@@ -196,10 +198,12 @@ func (s *Server) CheckRelay(ctx context.Context, providerID, model string) Relay
 }
 
 // relayAnother is whether a reply that named served was another model than
-// model on providerID, as the ledger marks a swap: not the same model
-// spelled another way, nor a name the provider lists it under.
-func relayAnother(providerID, model, served string) bool {
-	return usage.Swapped(model, served) && !usage.SameSpelled(model, served) && !usage.ListedAs(providerID, model, served)
+// model on providerID, as the ledger marks a swap: judged on both the name
+// that went out and magpie's own name for the model, and not a name the
+// provider lists it under.
+func relayAnother(wires map[string]string, providerID, model, served string) bool {
+	sent := provider.SentNameIn(wires, providerID, model, "")
+	return usage.SwappedOnWire(sent, model, served) && !usage.ListedAs(providerID, model, served)
 }
 
 // relayCheckTools are the tools a tool call offers.
